@@ -10,6 +10,12 @@ updates:
         dependency-type: development
         patterns:
           - "*"
+      # Runtime dependencies are bundled into dist/, so each update needs a rebundle.
+      # Grouping them means one rebundle per week instead of one per package.
+      node-runtime:
+        dependency-type: production
+        patterns:
+          - "*"
     labels:
       - dependencies
     ignore:

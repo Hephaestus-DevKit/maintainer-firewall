@@ -68,14 +68,16 @@ gh attestation verify maintainer-firewall-<version>.tgz -R Hephaestus-DevKit/mai
 
 ## Dependency Maintenance
 
-Dependabot groups npm tooling and GitHub Actions updates weekly.
+Dependabot groups npm tooling, npm runtime dependencies, and GitHub Actions updates weekly.
 
 For dependency PRs:
 
 - Run `npm run ci`.
 - Run `npm run release:check` when the update touches build, bundle, test, release, or GitHub Actions tooling.
-- Run `npm run bundle` and inspect bundled `dist/` changes when runtime dependencies change.
+- Runtime dependency PRs (the `node-runtime` group) always need a rebundle. Dependabot does not regenerate `dist/`, so their `verify:dist` check fails until you check out the branch, run `npm ci && npm run bundle`, and push the `dist/` changes.
+- When several dependency PRs change the lockfile or `dist/`, merge one, then rebase or recreate the next before bundling to avoid lockfile conflicts.
 - Keep action version bumps and generated lockfile changes in the same PR.
+- The self-check workflow pins Maintainer Firewall to a release commit SHA. Dependabot proposes the bump after each release; merge it to dogfood the new version.
 
 ## Diagnostic Maintenance
 

@@ -11,6 +11,18 @@ Check:
 - For pull requests from forks, use `pull_request_target` only when you need write access for comments or labels.
 - The job has `contents: read`.
 
+## The Workflow Shows `startup_failure`
+
+A `startup_failure` with no jobs means GitHub rejected the workflow before it ran, so Maintainer Firewall never started. The most common cause is an organization or repository policy that requires actions to be pinned to a full commit SHA. Branch refs such as `@main` and tag refs such as `@v0.8.1` are then refused.
+
+Pin every `uses:` reference in the workflow to a commit SHA, keeping the version as a comment:
+
+```yaml
+- uses: Hephaestus-DevKit/maintainer-firewall@<full-commit-sha> # v0.8.1
+```
+
+If the workflow is already pinned, open the run page. GitHub shows the policy or syntax error there.
+
 ## The Action Ran But Did Not Comment
 
 Common causes:
@@ -181,5 +193,7 @@ npm run ci
 ```
 
 `verify:dist` lists missing, changed, or unexpected files in `dist/`. Run `npm run bundle`, remove any obsolete files named in the output, then rerun the check and include the resulting bundle changes in your commit.
+
+Dependabot pull requests that update runtime dependencies fail this check, because Dependabot changes only `package.json` and the lockfile. Check out the PR branch, run `npm ci && npm run bundle`, then commit and push the `dist/` changes.
 
 The Release workflow expects the `v`-prefixed version from `package.json` as its tag. Check that the tagged commit contains the intended version before publishing.

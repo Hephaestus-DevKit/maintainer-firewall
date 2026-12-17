@@ -19,7 +19,10 @@ jobs:
   firewall:
     runs-on: ubuntu-latest
     steps:
-      - uses: Hephaestus-DevKit/maintainer-firewall@main
+      # Pin the latest release to a full commit SHA, like every other action in this repository.
+      # Organizations that require SHA pinning reject branch or tag refs with a startup_failure.
+      # Dependabot bumps this reference after each release.
+      - uses: Hephaestus-DevKit/maintainer-firewall@b1f8e58844e6fec6ebfdbdd922702591f902971a # v0.8.0
         with:
           github-token: ${{ secrets.GITHUB_TOKEN }}
           report-json-path: maintainer-firewall-report.json
