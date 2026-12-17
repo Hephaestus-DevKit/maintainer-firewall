@@ -68,7 +68,8 @@ function verifyBundle() {
       throw new Error([
         "Bundle drift detected.",
         ...differences.sort(),
-        "Run npm run bundle to refresh generated files and remove any obsolete files listed above."
+        "Run npm run bundle to refresh generated files and remove any obsolete files listed above.",
+        "Dependabot updates to runtime dependencies need the same step: check out the PR branch, run npm ci && npm run bundle, and push the dist/ changes."
       ].join("\n"));
     }
 

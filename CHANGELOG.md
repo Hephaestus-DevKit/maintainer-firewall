@@ -2,6 +2,23 @@
 
 All notable changes to Maintainer Firewall will be documented in this file.
 
+## 0.8.1 - Pinned self-check and dependency refresh
+
+### Fixes
+
+- Fix the repository's own Maintainer Firewall workflow, which failed with `startup_failure` on every pull request. It referenced the action by branch (`@main`) while every other workflow uses full commit SHAs, and SHA pinning is enforced. The self-check now pins the latest release commit, and Dependabot keeps it current.
+
+### Dependencies
+
+- Update the bundled runtime: `yaml` 2.9.1 and `minimatch` 11.0.13.
+- Update the pinned GitHub Actions used by CI, CodeQL, Scorecard, and release workflows, including `ossf/scorecard-action` v2.6.0.
+- Group npm runtime dependency updates in Dependabot, so each week needs at most one rebundle of `dist/`.
+
+### Documentation
+
+- Explain `startup_failure` caused by SHA-pinning policies and show how to pin Maintainer Firewall to a release commit SHA.
+- Explain why Dependabot runtime updates fail `verify:dist` and how to rebundle them. The `verify:dist` error now includes the same hint.
+
 ## 0.8.0 - Safer defaults and quieter triage
 
 ### Breaking changes

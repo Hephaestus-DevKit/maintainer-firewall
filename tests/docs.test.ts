@@ -151,14 +151,16 @@ describe("project documentation", () => {
   it("pins all installation examples to the package version", () => {
     const examples = readdirSync("examples").filter((name) => name.startsWith("workflow."));
     const guides = ["README.md", ...readdirSync("docs").map((name) => `docs/${name}`)];
-    const refs = /uses:\s+Hephaestus-DevKit\/maintainer-firewall@(\S+)/g;
+    const refs = /uses:\s+Hephaestus-DevKit\/maintainer-firewall@(\S+)(?:[ \t]+#[ \t]*(\S+))?/g;
     for (const path of [...guides, ...examples.map((name) => `examples/${name}`)]) {
       const matches = [...readFileSync(path, "utf8").matchAll(refs)];
       if (path === "README.md" || path.startsWith("examples/")) {
         expect(matches.length, path).toBeGreaterThan(0);
       }
       for (const match of matches) {
-        expect(match[1], path).toBe(currentReleaseTag());
+        // SHA-pinned examples must name the current release in the trailing comment.
+        const isShaPin = /^(?:[0-9a-f]{40}|<full-commit-sha>)$/.test(match[1]);
+        expect(isShaPin ? match[2] : match[1], path).toBe(currentReleaseTag());
       }
     }
   });
