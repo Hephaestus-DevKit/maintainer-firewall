@@ -44,6 +44,19 @@
           "minimum": 0,
           "default": 8
         },
+        "duplicateMinSimilarityPercent": {
+          "description": "Minimum title word overlap, as a percentage from 1 to 100, for a search result to count as a possible duplicate.",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100,
+          "default": 35
+        },
+        "evidenceExemptLabels": {
+          "description": "Issue labels, matched case-insensitively, that skip the reproduction and environment checks. Use them for feature requests, questions, and documentation issues.",
+          "type": "array",
+          "items": { "type": "string" },
+          "default": ["enhancement", "feature", "feature request", "question", "documentation"]
+        },
         "requiredSections": {
           "description": "Issue-template section headings that must appear in the issue body.",
           "type": "array",
@@ -291,10 +304,10 @@
           "default": "Maintainer Firewall report"
         },
         "postWhen": {
-          "description": "Controls when report comments are posted: always, only when findings exist, or never.",
+          "description": "Controls when report comments are posted: always, only when warning or error findings exist (default), when any finding exists, or never. An existing report is still refreshed when a later run would not post.",
           "type": "string",
-          "enum": ["always", "findings", "never"],
-          "default": "findings"
+          "enum": ["always", "warnings", "findings", "never"],
+          "default": "warnings"
         },
         "maxFindings": {
           "description": "Maximum number of findings shown in the report comment details table.",
@@ -375,12 +388,10 @@
           ]
         },
         "titlePatterns": {
-          "description": "Regular expressions that skip Maintainer Firewall when the title matches.",
+          "description": "Regular expressions that skip Maintainer Firewall when the title matches. Contributors control titles, so a title skip never removes managed labels and never hides a possible secret. Empty by default.",
           "type": "array",
           "items": { "type": "string" },
-          "default": [
-            "^\\[skip firewall\\]"
-          ]
+          "default": []
         }
       }
     },

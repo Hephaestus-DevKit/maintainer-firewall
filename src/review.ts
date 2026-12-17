@@ -1,5 +1,6 @@
 import type { Finding, FirewallConfig, Outcome, ReviewSummary, RoutingHint, Subject } from "./types.js";
 import { labelsForFindings } from "./labels.js";
+import { isEvidenceExempt } from "./rules.js";
 
 const OUTCOME_LABELS: Record<Outcome, string> = {
   ready: "Ready for maintainer review",
@@ -72,18 +73,19 @@ function chooseOutcome(findings: Finding[]): Outcome {
     return "needs_maintainer_review";
   }
 
-  if (findings.length > 0) {
-    return "needs_maintainer_review";
-  }
-
-  return "ready";
+  // Notice-level hints, such as a missing issue link, do not keep a subject out of the review queue.
+  const needsMaintainer = findings.some((finding) =>
+    finding.severity !== "notice" || finding.label === "maintainerReview" || finding.id === "pr.draft");
+  return needsMaintainer ? "needs_maintainer_review" : "ready";
 }
 
 function headlineForOutcome(subject: Subject, outcome: Outcome, findings: Finding[]): string {
   const subjectName = subject.kind === "issue" ? "issue" : "pull request";
 
   if (outcome === "ready") {
-    return `This ${subjectName} has the basic context maintainers need.`;
+    return findings.length === 0
+      ? `This ${subjectName} has the basic context maintainers need.`
+      : `This ${subjectName} has the basic context maintainers need, with ${findings.length} optional note${findings.length === 1 ? "" : "s"}.`;
   }
 
   if (outcome === "needs_info") {
@@ -209,6 +211,7 @@ function passedChecksForSubject(subject: Subject, findings: Finding[], config: F
       return [];
     }
 
+    const evidenceChecked = !isEvidenceExempt(subject, config);
     return [
       config.issue.minBodyCharacters > 0 && !unverified.has("issue.body.too_short")
         ? "Issue body has enough detail"
@@ -216,10 +219,10 @@ function passedChecksForSubject(subject: Subject, findings: Finding[], config: F
       config.issue.requiredSections.length > 0 && !unverified.has("issue.required_sections.missing")
         ? "Required issue sections are present"
         : undefined,
-      config.issue.requireReproduction && !unverified.has("issue.reproduction.missing")
+      evidenceChecked && config.issue.requireReproduction && !unverified.has("issue.reproduction.missing")
         ? "Reproduction signal found"
         : undefined,
-      config.issue.requireEnvironment && !unverified.has("issue.environment.missing")
+      evidenceChecked && config.issue.requireEnvironment && !unverified.has("issue.environment.missing")
         ? "Environment signal found"
         : undefined,
       config.issue.duplicateSearchLimit > 0 && subject.duplicateSearchComplete !== false && !unverified.has("issue.duplicate.possible")
@@ -246,7 +249,7 @@ function passedChecksForSubject(subject: Subject, findings: Finding[], config: F
     completeFiles && config.pullRequest.requireTestsForCodeChanges && !unverified.has("pr.tests.missing")
       ? "Test signal found or no code change detected"
       : undefined,
-    completeFiles && !unverified.has("pr.scope.large") ? "Change size is within threshold" : undefined,
+    (completeFiles || subject.changeTotals) && !unverified.has("pr.scope.large") ? "Change size is within threshold" : undefined,
     completeFiles && config.pullRequest.sensitivePaths.length > 0 && !unverified.has("pr.sensitive_paths.changed")
       ? "No configured sensitive paths changed"
       : undefined

@@ -49,6 +49,10 @@ npm run evaluate
 
 The runner builds the TypeScript source, loads each fixture, runs deterministic findings plus finding policy, creates the review summary, and checks expected findings, unexpected findings, expected outcome, and whether AI would be eligible to run. It does not call OpenAI.
 
+After the checks pass, the runner prints how many labeled positive and negative cases guard each finding ID. Every fixture must pass, so this table measures corpus coverage, not real-world precision. Finding IDs with no negative cases are the first candidates for new fixtures.
+
+The fixtures model common real formats: GitHub issue forms with filled and empty fields, stack-trace-only reports, labeled feature requests, decimals that are not versions, co-located Java tests, docs-only pull requests, and truncated large pull requests. Real precision and recall still require audit-mode pilots. Collect their JSON reports with `npm run metrics:summary` (see [METRICS.md](METRICS.md)) and promote confirmed false positives into fixtures.
+
 ## AI Evaluation Rules
 
 - AI findings are advisory and must not duplicate deterministic findings when the deterministic rule is already clear.

@@ -1,6 +1,6 @@
 name: Maintainer Firewall
 description: Filter noisy issues and pull requests by evidence, reproducibility, scope, and project-specific contribution rules.
-author: maintainer-firewall
+author: Hephaestus-DevKit
 inputs:
   github-token:
     description: GitHub token used to read repository context and, when not in dry-run mode, write labels/comments.
@@ -17,7 +17,7 @@ inputs:
     required: false
     default: "false"
   fail-on-findings:
-    description: When true, fails the workflow if warning or error findings are produced. Defaults to advisory mode.
+    description: When true, fails the workflow if deterministic warning or error findings are produced. AI findings never fail the workflow. Defaults to advisory mode.
     required: false
     default: "false"
   emit-annotations:
@@ -62,7 +62,7 @@ outputs:
   runtime-warnings:
     description: JSON array of runtime diagnostics emitted while the action performed best-effort GitHub, AI, summary, or report operations.
 runs:
-  using: node20
+  using: node24
   main: dist/index.js
 branding:
   icon: shield

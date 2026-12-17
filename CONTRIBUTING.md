@@ -4,7 +4,7 @@ Thanks for helping improve Maintainer Firewall. The project is intentionally mai
 
 ## Development
 
-Use Node.js 20.19+ or 22.12+ within those major versions, or Node.js 24 or later.
+Use Node.js 22.12+ within the 22.x line, or Node.js 24 or later. CI uses Node.js 24.
 
 ```bash
 npm ci

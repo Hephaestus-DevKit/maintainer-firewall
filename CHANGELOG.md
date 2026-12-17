@@ -2,6 +2,48 @@
 
 All notable changes to Maintainer Firewall will be documented in this file.
 
+## 0.8.0 - Safer defaults and quieter triage
+
+### Breaking changes
+
+- Run the action on the `node24` runtime. Node.js 20 reached end of life, and CI and releases now use Node.js 24. Development requires Node.js 22.12+ or 24+.
+- Remove the default `[skip firewall]` title pattern. Contributors control titles, so a title skip no longer removes managed labels such as `security-review`.
+- `fail-on-findings` now counts only deterministic findings. AI findings are capped at `warning` and never fail the workflow or produce the `blocked` outcome.
+- `report-json-path` and `effective-config-json-path` must resolve inside the workspace. Other paths are refused with a runtime warning.
+- Notice-only results now give the `ready` outcome instead of `needs_maintainer_review`. Draft pull requests, security notices, and notices that ask for a maintainer decision still route to a maintainer.
+- `comment.postWhen` defaults to the new `warnings` mode, which comments only for warning or error findings. Notice-only results stay in the step summary and JSON report, and an earlier report is refreshed so it does not go stale. Set `postWhen: findings` to restore the previous behavior.
+
+### Security
+
+- Ignore rules no longer hide a possible secret. A skipped subject with a secret-like value gets a secret-only review that reports `content.secret.possible`, without running the other checks or touching other labels.
+- Render CODEOWNERS routing hints as inline code so report comments no longer notify the listed users or teams.
+- Neutralize mentions, images, hidden links, and raw HTML in finding text and AI suggestions before posting comments.
+- Update `minimatch` to resolve GHSA-3924-r96c-gp9w in the bundled runtime.
+
+### Triage accuracy
+
+- Add the `needs-info` label only for warning or error findings, matching the `needs_info` outcome. Notice-level hints such as a missing linked issue stay in the report.
+- Stop labeling draft pull requests as `maintainer-review`.
+- Require specific reproduction and environment signals. Generic words such as "repo" or "example" no longer count, while numbered steps and version numbers do.
+- Use pull request totals from GitHub for large-change detection when the file list is truncated.
+- Recognize Rust, Elixir, Ruby, JVM, .NET, and Swift test file conventions.
+- Add `issue.duplicateMinSimilarityPercent` (default `35`) to tune duplicate matching.
+- Skip reproduction and environment checks for issues labeled with `issue.evidenceExemptLabels` (default: `enhancement`, `feature`, `feature request`, `question`, `documentation`).
+- Treat GitHub issue form `_No response_` placeholders as empty fields.
+- Drop generic triage words from duplicate search queries, and explain search rate-limit failures.
+- Remove a stale `large-scope` label when pull request totals are known, even if the file list is truncated.
+- Report an actionable warning when the configured `ai.model` is unavailable.
+- Count issues linked from the pull request sidebar, through GitHub's closing issue references, as a linked issue.
+- Accept common template variants for required sections, such as `## Test plan:`, `**Test plan**`, and `**Test plan:** ...`.
+- Match managed labels case-insensitively, and skip label existence checks and writes for labels that are already present.
+- Add 11 evaluation fixtures based on common real-world formats, and print labeled case coverage per finding ID.
+
+### Maintenance
+
+- Move action orchestration into `src/main.ts` and cover it with end-to-end tests for skip handling, dry-run, write failures, `fail-on-findings`, AI output, and report paths.
+- Upgrade vitest and coverage to 5.x, `@vercel/ncc` to 0.45, and fast-check to 4.11. Pin `@types/node` to 24.x to match the `node24` runtime.
+- Stay on TypeScript 6. TypeScript 7 has no JavaScript compiler API, which `@vercel/ncc` needs to bundle `dist/`. Dependabot ignores TypeScript and `@types/node` major updates for now.
+
 ## 0.7.2 - Triage accuracy and release verification
 
 - Ignore hidden template comments when evaluating evidence. Recognize cross-repository issue references and co-located tests, and check both paths of a renamed file.

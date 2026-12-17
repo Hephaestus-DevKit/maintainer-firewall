@@ -67,7 +67,7 @@ const outcomes: Record<Outcome | "skipped", true> = {
 describe("action metadata", () => {
   it("declares the supported action runtime and entrypoint", () => {
     expect(metadata.name).toBe("Maintainer Firewall");
-    expect(metadata.runs.using).toBe("node20");
+    expect(metadata.runs.using).toBe("node24");
     expect(metadata.runs.main).toBe("dist/index.js");
     expect(metadata.branding.icon).toBe("shield");
   });

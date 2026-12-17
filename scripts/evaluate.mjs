@@ -59,6 +59,26 @@ if (failures.length > 0) {
 }
 
 console.log(`Evaluation fixtures passed (${files.length}).`);
+printCoverage(files.map((file) => JSON.parse(readFileSync(join(fixturesDir, file), "utf8"))));
+
+// Shows how many labeled positive and negative cases guard each finding ID.
+// Fixtures must all pass, so this measures corpus coverage, not real-world precision.
+function printCoverage(fixtures) {
+  const coverage = new Map();
+  for (const fixture of fixtures) {
+    for (const [field, key] of [["expectedFindings", "positive"], ["unexpectedFindings", "negative"]]) {
+      for (const id of fixture[field] ?? []) {
+        const entry = coverage.get(id) ?? { positive: 0, negative: 0 };
+        entry[key] += 1;
+        coverage.set(id, entry);
+      }
+    }
+  }
+  console.log("Labeled cases by finding ID (positive / negative):");
+  for (const [id, entry] of [...coverage.entries()].sort(([left], [right]) => left.localeCompare(right))) {
+    console.log(`  ${id}: ${entry.positive} / ${entry.negative}`);
+  }
+}
 
 function checkFixtureArray(file, field, values, predicate, failures) {
   if (!Array.isArray(values)) {

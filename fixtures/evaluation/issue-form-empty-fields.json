@@ -1,0 +1,20 @@
+{
+  "name": "issue-form-empty-fields",
+  "subject": {
+    "kind": "issue",
+    "number": 111,
+    "title": "Export is broken",
+    "body": "### Describe the bug\n\nExport does not work anymore and it is blocking our whole team from shipping the release this week.\n\n### Steps to reproduce\n\n_No response_\n\n### Environment\n\n_No response_",
+    "author": "reporter",
+    "labels": [],
+    "htmlUrl": "https://github.com/example/repo/issues/111",
+    "duplicateCandidates": []
+  },
+  "expectedFindings": [
+    "issue.reproduction.missing",
+    "issue.environment.missing"
+  ],
+  "unexpectedFindings": [],
+  "expectedOutcome": "needs_info",
+  "expectedAiEligible": false
+}

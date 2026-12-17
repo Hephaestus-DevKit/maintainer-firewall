@@ -6,7 +6,7 @@ labeling:
 
 comment:
   enabled: true
-  postWhen: findings
+  postWhen: warnings
   includePassingChecks: false
 
 pullRequest:
@@ -24,5 +24,4 @@ ignore:
     - github-actions[bot]
   labels:
     - skip-firewall
-  titlePatterns:
-    - "^\\[skip firewall\\]"
+  titlePatterns: []

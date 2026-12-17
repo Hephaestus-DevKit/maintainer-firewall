@@ -141,14 +141,26 @@ describe("createReviewSummary", () => {
     expect(summary.nextSteps[0]).toContain("linked issue");
   });
 
-  it("uses maintenance-note copy for notice-only maintainer review", () => {
+  it("keeps notice-only subjects ready, with optional notes", () => {
     const summary = createReviewSummary(subject, [
       testFinding({ id: "notice.one", severity: "notice" }),
-      testFinding({ id: "notice.two", severity: "notice" })
+      testFinding({ id: "notice.two", severity: "notice", label: "needsInfo" })
     ], defaultConfig);
 
-    expect(summary.outcome).toBe("needs_maintainer_review");
-    expect(summary.headline).toContain("2 maintenance notes");
+    expect(summary.outcome).toBe("ready");
+    expect(summary.headline).toContain("with 2 optional notes");
+  });
+
+  it("routes notices that need a maintainer decision", () => {
+    for (const finding of [
+      testFinding({ id: "pr.draft", severity: "notice" }),
+      testFinding({ id: "ai.scope", severity: "notice", label: "maintainerReview", source: "ai" }),
+      testFinding({ id: "pr.sensitive_paths.changed", severity: "notice", label: "securityReview" })
+    ]) {
+      const summary = createReviewSummary(subject, [finding], defaultConfig);
+      expect(summary.outcome).toBe("needs_maintainer_review");
+      expect(summary.headline).toContain("maintenance note");
+    }
   });
 
   it("keeps rule-specific next steps contributor-safe", () => {

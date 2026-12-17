@@ -7,6 +7,13 @@ issue:
   requireReproduction: true
   requireEnvironment: true
   duplicateSearchLimit: 8
+  duplicateMinSimilarityPercent: 35
+  evidenceExemptLabels:
+    - enhancement
+    - feature
+    - feature request
+    - question
+    - documentation
   requiredSections: []
 
 pullRequest:
@@ -67,7 +74,7 @@ comment:
   enabled: true
   updateExisting: true
   header: Maintainer Firewall report
-  postWhen: findings
+  postWhen: warnings
   maxFindings: 8
   includePassingChecks: true
 
@@ -78,8 +85,7 @@ ignore:
     - github-actions[bot]
   labels:
     - skip-firewall
-  titlePatterns:
-    - "^\\[skip firewall\\]"
+  titlePatterns: []
 
 ai:
   enabled: false

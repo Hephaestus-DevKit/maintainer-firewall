@@ -26,7 +26,9 @@ export async function buildSubject(
   octokit: Octokit,
   context: GitHubContext,
   duplicateSearchLimit: number,
-  warningSink: RuntimeWarningSink = defaultWarningSink
+  warningSink: RuntimeWarningSink = defaultWarningSink,
+  duplicateMinSimilarityPercent = 35,
+  checkLinkedIssues = false
 ): Promise<Subject | null> {
   const payload = context.payload as Record<string, unknown>;
   const { owner, repo } = context.repo;
@@ -44,7 +46,8 @@ export async function buildSubject(
       issue.number,
       issue.title,
       duplicateSearchLimit,
-      warningSink
+      warningSink,
+      duplicateMinSimilarityPercent
     );
 
     return {
@@ -65,6 +68,9 @@ export async function buildSubject(
   ) {
     const pullRequest = payload.pull_request;
     const files = await listPullRequestFiles(octokit, owner, repo, pullRequest, warningSink);
+    const linkedIssueCount = checkLinkedIssues
+      ? await countLinkedIssues(octokit, owner, repo, pullRequest.number)
+      : undefined;
 
     return {
       kind: "pull_request",
@@ -77,7 +83,9 @@ export async function buildSubject(
       draft: Boolean(pullRequest.draft),
       baseRef: pullRequest.base?.ref ?? "",
       headRef: pullRequest.head?.ref ?? "",
-      ...files
+      ...files,
+      ...(linkedIssueCount === undefined ? {} : { linkedIssueCount }),
+      ...changeTotalsFromPayload(pullRequest)
     } satisfies PullRequestSubject;
   }
 
@@ -120,6 +128,50 @@ async function listPullRequestFiles(
     warningSink(`Could not list files for pull request #${pullNumber}: ${getErrorMessage(error)}. Continuing with title and body checks only.`);
     return { changedFiles: [], changedFilesComplete: false };
   }
+}
+
+// Contributors often link issues from the pull request sidebar instead of the body.
+// The lookup is a best-effort extra signal; failures fall back to the body check.
+async function countLinkedIssues(
+  octokit: Octokit,
+  owner: string,
+  repo: string,
+  pullNumber: number
+): Promise<number | undefined> {
+  try {
+    const result = await octokit.graphql<{
+      repository: { pullRequest: { closingIssuesReferences: { totalCount: number } } | null } | null;
+    }>(
+      `query MaintainerFirewallLinkedIssues($owner: String!, $repo: String!, $number: Int!) {
+        repository(owner: $owner, name: $repo) {
+          pullRequest(number: $number) { closingIssuesReferences(first: 1) { totalCount } }
+        }
+      }`,
+      { owner, repo, number: pullNumber }
+    );
+    const count = result.repository?.pullRequest?.closingIssuesReferences.totalCount;
+    return typeof count === "number" ? count : undefined;
+  } catch (error) {
+    core.info(`Could not read linked issues for pull request #${pullNumber}: ${getErrorMessage(error)}`);
+    return undefined;
+  }
+}
+
+function changeTotalsFromPayload(pullRequest: {
+  additions?: number;
+  deletions?: number;
+  changed_files?: number;
+}): Pick<PullRequestSubject, "changeTotals"> {
+  const { additions, deletions, changed_files: fileCount } = pullRequest;
+  if (!Number.isSafeInteger(additions) || !Number.isSafeInteger(deletions) || !Number.isSafeInteger(fileCount)) {
+    return {};
+  }
+  return {
+    changeTotals: {
+      fileCount: fileCount as number,
+      totalChanges: (additions as number) + (deletions as number)
+    }
+  };
 }
 
 export function getConfigRef(context: GitHubContext): string | undefined {
@@ -298,15 +350,14 @@ async function findDuplicateIssues(
   currentNumber: number,
   title: string,
   limit: number,
-  warningSink: RuntimeWarningSink
+  warningSink: RuntimeWarningSink,
+  minSimilarityPercent: number
 ): Promise<Pick<IssueSubject, "duplicateCandidates" | "duplicateSearchComplete">> {
   if (limit <= 0) {
     return { duplicateCandidates: [] };
   }
 
-  const tokens = [...new Set(tokenize(title))]
-    .filter((token) => token.length <= 30 && /^[\p{L}\p{N}]+$/u.test(token))
-    .slice(0, 6);
+  const tokens = searchTerms(title);
   if (tokens.length < 2) {
     return { duplicateCandidates: [], duplicateSearchComplete: false };
   }
@@ -326,7 +377,7 @@ async function findDuplicateIssues(
         url: item.html_url,
         similarity: jaccardSimilarity(title, item.title)
       }))
-      .filter((candidate) => candidate.similarity >= 0.35)
+      .filter((candidate) => candidate.similarity * 100 >= minSimilarityPercent)
       .sort((left, right) => right.similarity - left.similarity)
       .slice(0, limit);
     if (response.data.incomplete_results) {
@@ -335,9 +386,36 @@ async function findDuplicateIssues(
     }
     return { duplicateCandidates };
   } catch (error) {
-    warningSink(`Duplicate issue search failed: ${error instanceof Error ? error.message : String(error)}`);
+    const message = getErrorMessage(error);
+    const status = getErrorStatus(error);
+    if ((status === 403 || status === 429) && /rate limit/i.test(message)) {
+      warningSink("Duplicate issue search hit the GitHub search rate limit. Existing possible-duplicate labels are kept until a later run completes the search.");
+    } else {
+      warningSink(`Duplicate issue search failed: ${message}`);
+    }
     return { duplicateCandidates: [], duplicateSearchComplete: false };
   }
+}
+
+// Words that appear in many issue titles and make GitHub search results less specific.
+const GENERIC_SEARCH_TERMS = new Set([
+  "bug", "issue", "error", "errors", "problem", "fail", "fails", "failed", "failing", "not", "does",
+  "doesn", "don", "can", "cannot", "can't", "unable", "work", "works", "working", "broken", "wrong",
+  "please", "help", "question", "feature", "request", "support", "add", "using", "use", "after", "before",
+  "should", "would", "could", "new", "get", "getting", "still", "some", "all"
+]);
+const MAX_SEARCH_TERMS = 6;
+
+export function searchTerms(title: string): string[] {
+  const tokens = [...new Set(tokenize(title))]
+    .filter((token) => token.length <= 30 && /^[\p{L}\p{N}]+$/u.test(token));
+  const specific = tokens.filter((token) => !GENERIC_SEARCH_TERMS.has(token));
+  // Keep title order, but when there are too many words keep the longer, more specific ones.
+  const pool = specific.length >= 2 ? specific : tokens;
+  const keep = new Set([...pool]
+    .sort((left, right) => right.length - left.length)
+    .slice(0, MAX_SEARCH_TERMS));
+  return pool.filter((token) => keep.has(token));
 }
 
 async function ensureLabels(
@@ -440,6 +518,8 @@ function isPullRequestPayload(payload: Record<string, unknown>): payload is {
     body: string | null;
     html_url: string;
     draft?: boolean;
+    additions?: number;
+    deletions?: number;
     changed_files?: number;
     labels: unknown[];
     user?: { login?: string };

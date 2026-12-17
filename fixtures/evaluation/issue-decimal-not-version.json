@@ -1,0 +1,21 @@
+{
+  "name": "issue-decimal-not-version",
+  "subject": {
+    "kind": "issue",
+    "number": 114,
+    "title": "Search is slow",
+    "body": "Search takes 1.5 seconds per query on large projects. Steps: open a project with 10k files, type a query, wait for the results list to render.",
+    "author": "reporter",
+    "labels": [],
+    "htmlUrl": "https://github.com/example/repo/issues/114",
+    "duplicateCandidates": []
+  },
+  "expectedFindings": [
+    "issue.environment.missing"
+  ],
+  "unexpectedFindings": [
+    "issue.reproduction.missing"
+  ],
+  "expectedOutcome": "ready",
+  "expectedAiEligible": false
+}

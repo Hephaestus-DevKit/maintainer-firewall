@@ -34,7 +34,7 @@ export type Outcome =
   | "needs_maintainer_review"
   | "blocked";
 
-export type CommentPostWhen = "always" | "findings" | "never";
+export type CommentPostWhen = "always" | "warnings" | "findings" | "never";
 
 export interface RepositoryGuidanceDoc {
   path: string;
@@ -97,6 +97,13 @@ export interface PullRequestSubject {
   headRef: string;
   changedFiles: ChangedFile[];
   changedFilesComplete?: boolean;
+  /** Issues linked through the pull request sidebar or closing keywords, when GitHub reported them. */
+  linkedIssueCount?: number;
+  /** Totals reported by GitHub for the whole pull request, independent of file list pagination. */
+  changeTotals?: {
+    fileCount: number;
+    totalChanges: number;
+  };
 }
 
 export type Subject = IssueSubject | PullRequestSubject;
@@ -109,6 +116,8 @@ export interface FirewallConfig {
     requireReproduction: boolean;
     requireEnvironment: boolean;
     duplicateSearchLimit: number;
+    duplicateMinSimilarityPercent: number;
+    evidenceExemptLabels: string[];
     requiredSections: string[];
   };
   pullRequest: {

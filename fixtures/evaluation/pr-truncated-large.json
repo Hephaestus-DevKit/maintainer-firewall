@@ -1,0 +1,37 @@
+{
+  "name": "pr-truncated-large",
+  "subject": {
+    "kind": "pull_request",
+    "number": 207,
+    "title": "Regenerate fixtures",
+    "body": "Fixes #60. Regenerates all snapshot fixtures after the renderer change so the suite matches the new output format. No production code changed in this pull request.",
+    "author": "contributor",
+    "labels": [],
+    "htmlUrl": "https://github.com/example/repo/pull/207",
+    "draft": false,
+    "baseRef": "main",
+    "headRef": "topic",
+    "changedFiles": [
+      {
+        "filename": "tests/fixtures/a.snap",
+        "status": "modified",
+        "additions": 10,
+        "deletions": 10,
+        "changes": 20
+      }
+    ],
+    "changedFilesComplete": false,
+    "changeTotals": {
+      "fileCount": 3400,
+      "totalChanges": 52000
+    }
+  },
+  "expectedFindings": [
+    "pr.scope.large"
+  ],
+  "unexpectedFindings": [
+    "pr.tests.missing"
+  ],
+  "expectedOutcome": "needs_maintainer_review",
+  "expectedAiEligible": false
+}

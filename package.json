@@ -1,6 +1,6 @@
 {
   "name": "maintainer-firewall",
-  "version": "0.7.2",
+  "version": "0.8.0",
   "description": "A maintainer-first GitHub Action that filters noisy issues and pull requests by evidence, reproducibility, scope, and project-specific rules.",
   "type": "module",
   "main": "dist/index.js",
@@ -55,14 +55,14 @@
     "yaml": "^2.7.0"
   },
   "devDependencies": {
-    "@types/node": "^25.9.1",
-    "@vercel/ncc": "^0.38.3",
-    "@vitest/coverage-v8": "^4.1.12",
-    "fast-check": "^4.8.0",
+    "@types/node": "^24.19.5",
+    "@vercel/ncc": "^0.45.1",
+    "@vitest/coverage-v8": "^5.1.2",
+    "fast-check": "^4.11.0",
     "typescript": "^6.0.3",
-    "vitest": "^4.1.12"
+    "vitest": "^5.1.2"
   },
   "engines": {
-    "node": ">=20"
+    "node": ">=22.12"
   }
 }

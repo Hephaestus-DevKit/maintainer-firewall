@@ -1,0 +1,20 @@
+{
+  "name": "issue-numbered-steps-version",
+  "subject": {
+    "kind": "issue",
+    "number": 115,
+    "title": "Login loop after upgrade",
+    "body": "After upgrading to 4.0.2 the login page redirects back to itself and never completes.\n\n1. Sign out\n2. Sign in with SSO\n3. Watch the redirect loop",
+    "author": "reporter",
+    "labels": [],
+    "htmlUrl": "https://github.com/example/repo/issues/115",
+    "duplicateCandidates": []
+  },
+  "expectedFindings": [],
+  "unexpectedFindings": [
+    "issue.reproduction.missing",
+    "issue.environment.missing"
+  ],
+  "expectedOutcome": "ready",
+  "expectedAiEligible": false
+}

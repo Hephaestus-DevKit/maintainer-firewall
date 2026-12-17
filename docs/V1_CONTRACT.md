@@ -21,11 +21,11 @@ This document defines the public contract Maintainer Firewall must keep stable f
 | `openai-api-key` | No |  | Enables optional AI analysis only when `ai.enabled: true`. |
 | `config-path` | No | `.maintainer-firewall.yml` | Loads YAML config from the base ref for pull requests. |
 | `dry-run` | No | `false` | Suppresses label writes, comment writes, and stale-label removals. |
-| `fail-on-findings` | No | `false` | Fails only when warning or error findings exist. |
+| `fail-on-findings` | No | `false` | Fails only when deterministic warning or error findings exist. AI findings never fail the workflow. |
 | `emit-annotations` | No | `false` | Emits GitHub Actions annotations for findings. |
 | `write-step-summary` | No | `true` | Writes setup state and report to the Actions step summary. |
-| `report-json-path` | No |  | Writes a structured JSON report to a workspace-relative path. |
-| `effective-config-json-path` | No |  | Writes a redacted effective configuration report to a workspace-relative path. |
+| `report-json-path` | No |  | Writes a structured JSON report to a workspace-relative path. Paths outside the workspace are refused with a runtime warning. |
+| `effective-config-json-path` | No |  | Writes a redacted effective configuration report to a workspace-relative path. Paths outside the workspace are refused with a runtime warning. |
 
 ## Action Outputs
 
@@ -134,6 +134,8 @@ The effective config report is versioned and redacted. It is intended for rollou
       "requireReproduction": true,
       "requireEnvironment": true,
       "duplicateSearchLimit": 8,
+      "duplicateMinSimilarityPercent": 35,
+      "evidenceExemptLabels": ["enhancement", "feature", "feature request", "question", "documentation"],
       "requiredSections": []
     },
     "pullRequest": {
@@ -166,7 +168,7 @@ The effective config report is versioned and redacted. It is intended for rollou
   "ignore": {
     "authors": ["dependabot[bot]"],
     "labels": ["skip-firewall"],
-    "titlePatterns": ["^\\[skip firewall\\]"]
+    "titlePatterns": []
   },
   "repository": {
     "guidancePaths": ["CONTRIBUTING.md"],

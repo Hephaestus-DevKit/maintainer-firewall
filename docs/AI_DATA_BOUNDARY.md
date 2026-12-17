@@ -32,7 +32,7 @@ The API key authenticates the HTTPS request. The model prompt excludes the follo
 
 OpenAI output must parse as structured JSON. Findings are normalized into stable `ai.*` IDs where possible, capped in length, and filtered to known severities and labels. Malformed findings are dropped.
 
-AI findings go through the same policy, redaction, report, label, annotation, JSON, and failure paths as deterministic findings. They are advisory by default and do not automatically reject or close contributions.
+AI findings go through the same policy, redaction, report, label, annotation, and JSON paths as deterministic findings. AI severity is capped at `warning`, AI findings never fail the workflow under `fail-on-findings`, and comment rendering neutralizes mentions, images, links, and HTML in AI text. They do not automatically reject or close contributions.
 
 ## Prompt-Injection Boundary
 

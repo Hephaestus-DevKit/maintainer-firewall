@@ -44,7 +44,7 @@ jobs:
   firewall:
     runs-on: ubuntu-latest
     steps:
-      - uses: Hephaestus-DevKit/maintainer-firewall@v0.7.2
+      - uses: Hephaestus-DevKit/maintainer-firewall@v0.8.0
         with:
           github-token: ${{ secrets.GITHUB_TOKEN }}
           dry-run: true
@@ -52,7 +52,7 @@ jobs:
 
 After the first run, inspect the step summary. It now shows both the review report and a setup table that confirms active surfaces such as dry-run, comments, labels, annotations, JSON report output, effective config output, diagnostics, AI status, and failure policy.
 
-For production workflows, keep the Maintainer Firewall reference on a release tag such as `v0.7.2`. If your organization requires stricter supply-chain controls, pin third-party helper actions in the same workflow to full commit SHAs after choosing their release versions.
+For production workflows, keep the Maintainer Firewall reference on a release tag such as `v0.8.0`. If your organization requires stricter supply-chain controls, pin third-party helper actions in the same workflow to full commit SHAs after choosing their release versions.
 
 ## Fork Pull Requests
 
@@ -99,6 +99,7 @@ To enable AI-assisted semantic findings:
 
 1. Set `ai.enabled: true` in `.maintainer-firewall.yml`.
 2. Add `openai-api-key: ${{ secrets.OPENAI_API_KEY }}` to the action inputs.
+3. Set `ai.model` to a current OpenAI model that your key can use and that supports structured outputs in the Responses API. The built-in default, `gpt-4o-mini`, is kept for compatibility and may be retired. If the model is unavailable, the action reports a runtime warning that names the model, and the deterministic checks still run.
 
 The action redacts configured secret patterns before AI prompts and skips AI analysis if a possible credential is detected in the issue or pull request text.
 

@@ -41,7 +41,7 @@ export function composeReport(
   lines.push("### Next steps");
   lines.push("");
   for (const step of safeSummary.nextSteps) {
-    lines.push(`- ${step}`);
+    lines.push(`- ${neutralizeUntrustedMarkdown(step)}`);
   }
 
   lines.push("");
@@ -53,7 +53,7 @@ export function composeReport(
 
   for (const finding of visibleFindings) {
     lines.push(
-      `| ${finding.severity} | ${finding.source}<br>\`${escapeInlineCode(escapeTable(finding.id))}\` | ${escapeTable(`${finding.title}: ${finding.details}`)} | ${escapeTable(finding.suggestion ?? "Review manually.")} |`
+      `| ${finding.severity} | ${finding.source}<br>\`${escapeInlineCode(escapeTable(finding.id))}\` | ${escapeTable(neutralizeUntrustedMarkdown(`${finding.title}: ${finding.details}`))} | ${escapeTable(neutralizeUntrustedMarkdown(finding.suggestion ?? "Review manually."))} |`
     );
   }
 
@@ -100,7 +100,9 @@ export function composeSkippedReport(subject: Subject | null, skipReason: string
 }
 
 export function shouldFail(findings: Finding[]): boolean {
-  return findings.some((finding) => finding.severity === "warning" || finding.severity === "error");
+  // AI findings come from untrusted text, so they inform maintainers but never fail the workflow.
+  return findings.some((finding) =>
+    finding.source !== "ai" && (finding.severity === "warning" || finding.severity === "error"));
 }
 
 export function shouldPostComment(config: FirewallConfig, findings: Finding[]): boolean {
@@ -112,14 +114,20 @@ export function shouldPostComment(config: FirewallConfig, findings: Finding[]): 
     return true;
   }
 
+  if (config.comment.postWhen === "warnings") {
+    return findings.some((finding) => finding.severity === "warning" || finding.severity === "error");
+  }
+
   return findings.length > 0;
 }
 
+// When this run would not post, refresh an earlier managed report so it does not keep
+// asking contributors to fix findings that are resolved or no longer comment-worthy.
 export function shouldRefreshExistingCleanReport(config: FirewallConfig, findings: Finding[]): boolean {
   return config.comment.enabled &&
     config.comment.updateExisting &&
-    config.comment.postWhen === "findings" &&
-    findings.length === 0;
+    config.comment.postWhen !== "never" &&
+    !shouldPostComment(config, findings);
 }
 
 export function shouldPostSkippedComment(config: FirewallConfig, hasExistingReport: boolean): boolean {
@@ -136,6 +144,18 @@ export function shouldPostSkippedComment(config: FirewallConfig, hasExistingRepo
 
 function escapeTable(value: string): string {
   return escapeMarkdownTableCell(value, "<br>");
+}
+
+// Finding text can carry AI output or other users' issue titles. Keep it readable while
+// preventing mentions, embedded images, hidden links, and raw HTML in public comments.
+export function neutralizeUntrustedMarkdown(value: string): string {
+  return value
+    // Drop existing code spans first so injected backticks cannot reopen a mention.
+    .replace(/`/g, "'")
+    .replace(/!\[([^\]\n]*)\]\([^)\n]*\)/g, "$1")
+    .replace(/\[([^\]\n]+)\]\(([^)\s]+)[^)\n]*\)/g, "$1 ($2)")
+    .replace(/</g, "&lt;")
+    .replace(/(^|[^\w.])@([A-Za-z0-9][\w-]*(?:\/[\w.-]+)?)/g, "$1`@$2`");
 }
 
 function escapeInlineCode(value: string): string {
@@ -173,6 +193,8 @@ function appendRoutingHints(lines: string[], summary: ReviewSummary): void {
   lines.push("");
   lines.push("Routing hints:");
   for (const hint of summary.routingHints) {
-    lines.push(`- ${hint.owner}: ${hint.files.join(", ")}`);
+    // Inline code keeps CODEOWNERS handles from notifying users or teams on every report.
+    const files = hint.files.map((file) => `\`${escapeInlineCode(file)}\``).join(", ");
+    lines.push(`- \`${escapeInlineCode(hint.owner)}\`: ${files}`);
   }
 }

@@ -12,10 +12,12 @@ export interface ConfigLoadResult {
 }
 
 const MAX_AI_TIMEOUT_MS = 2_147_483_647;
+const MAX_DUPLICATE_SIMILARITY_PERCENT = 100;
 
 const MINIMUM_VALUES: Record<string, number> = {
   "config.issue.minBodyCharacters": 0,
   "config.issue.duplicateSearchLimit": 0,
+  "config.issue.duplicateMinSimilarityPercent": 1,
   "config.pullRequest.minBodyCharacters": 0,
   "config.pullRequest.largeChangeThreshold": 1,
   "config.repository.maxGuidanceCharacters": 0,
@@ -26,7 +28,7 @@ const MINIMUM_VALUES: Record<string, number> = {
 };
 
 const STRING_ENUM_VALUES: Record<string, string[]> = {
-  "config.comment.postWhen": ["always", "findings", "never"]
+  "config.comment.postWhen": ["always", "warnings", "findings", "never"]
 };
 
 export const defaultConfig: FirewallConfig = {
@@ -37,6 +39,14 @@ export const defaultConfig: FirewallConfig = {
     requireReproduction: true,
     requireEnvironment: true,
     duplicateSearchLimit: 8,
+    duplicateMinSimilarityPercent: 35,
+    evidenceExemptLabels: [
+      "enhancement",
+      "feature",
+      "feature request",
+      "question",
+      "documentation"
+    ],
     requiredSections: []
   },
   pullRequest: {
@@ -130,7 +140,7 @@ export const defaultConfig: FirewallConfig = {
     enabled: true,
     updateExisting: true,
     header: "Maintainer Firewall report",
-    postWhen: "findings",
+    postWhen: "warnings",
     maxFindings: 8,
     includePassingChecks: true
   },
@@ -151,9 +161,7 @@ export const defaultConfig: FirewallConfig = {
     labels: [
       "skip-firewall"
     ],
-    titlePatterns: [
-      "^\\[skip firewall\\]"
-    ]
+    titlePatterns: []
   },
   ai: {
     enabled: false,
@@ -283,6 +291,9 @@ export function configShapeWarnings(
     if (path === "config.version" && override !== defaultConfig.version) {
       return [`${path} should be ${defaultConfig.version}; using the supported config version.`];
     }
+    if (path === "config.issue.duplicateMinSimilarityPercent" && override > MAX_DUPLICATE_SIMILARITY_PERCENT) {
+      return [`${path} should be at most ${MAX_DUPLICATE_SIMILARITY_PERCENT}; using ${MAX_DUPLICATE_SIMILARITY_PERCENT} during normalization.`];
+    }
     if (path === "config.ai.timeoutMs" && override > MAX_AI_TIMEOUT_MS) {
       return [`${path} should be at most ${MAX_AI_TIMEOUT_MS}; using ${MAX_AI_TIMEOUT_MS} during normalization.`];
     }
@@ -314,6 +325,11 @@ function normalizeConfig(config: FirewallConfig): FirewallConfig {
       ...config.issue,
       minBodyCharacters: Math.max(0, config.issue.minBodyCharacters),
       duplicateSearchLimit: Math.max(0, config.issue.duplicateSearchLimit),
+      duplicateMinSimilarityPercent: Math.min(
+        MAX_DUPLICATE_SIMILARITY_PERCENT,
+        Math.max(1, config.issue.duplicateMinSimilarityPercent)
+      ),
+      evidenceExemptLabels: config.issue.evidenceExemptLabels ?? [],
       requiredSections: config.issue.requiredSections ?? []
     },
     pullRequest: {
@@ -338,7 +354,7 @@ function normalizeConfig(config: FirewallConfig): FirewallConfig {
     labeling: config.labeling,
     comment: {
       ...config.comment,
-      postWhen: isKnownPostWhen(config.comment.postWhen) ? config.comment.postWhen : "findings",
+      postWhen: isKnownPostWhen(config.comment.postWhen) ? config.comment.postWhen : "warnings",
       maxFindings: Math.max(1, config.comment.maxFindings),
       includePassingChecks: config.comment.includePassingChecks
     },
@@ -410,5 +426,5 @@ function isPlainObject(value: unknown): value is Record<string, unknown> {
 }
 
 function isKnownPostWhen(value: unknown): value is FirewallConfig["comment"]["postWhen"] {
-  return value === "always" || value === "findings" || value === "never";
+  return value === "always" || value === "warnings" || value === "findings" || value === "never";
 }

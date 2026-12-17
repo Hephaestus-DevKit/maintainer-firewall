@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   composeReport,
   composeSkippedReport,
+  neutralizeUntrustedMarkdown,
   shouldPostComment,
   shouldFail,
   shouldPostSkippedComment,
@@ -65,7 +66,8 @@ describe("composeReport", () => {
     const report = composeReport(subject, [], defaultConfig, summary);
 
     expect(report).toContain("Routing hints:");
-    expect(report).toContain("@docs: README.md");
+    expect(report).toContain("- `@docs`: `README.md`");
+    expect(report).not.toMatch(/(^|[^`])@docs/m);
   });
 
   it("redacts configured secret patterns from findings and summary text", () => {
@@ -135,8 +137,23 @@ describe("composeSkippedReport", () => {
 });
 
 describe("shouldPostComment", () => {
-  it("posts only when findings exist by default", () => {
+  it("posts only for warning or error findings by default", () => {
+    const notice: Finding = {
+      id: "pr.linked_issue.missing",
+      severity: "notice",
+      title: "No linked issue found",
+      details: "No issue reference.",
+      label: "needsInfo",
+      source: "rule"
+    };
+    expect(defaultConfig.comment.postWhen).toBe("warnings");
     expect(shouldPostComment(defaultConfig, [])).toBe(false);
+    expect(shouldPostComment(defaultConfig, [notice])).toBe(false);
+    expect(shouldPostComment(defaultConfig, [{ ...notice, severity: "error" }])).toBe(true);
+    expect(shouldPostComment({
+      ...defaultConfig,
+      comment: { ...defaultConfig.comment, postWhen: "findings" }
+    }, [notice])).toBe(true);
     expect(shouldPostComment(defaultConfig, [
       {
         id: "issue.body.too_short",
@@ -201,6 +218,53 @@ describe("shouldFail", () => {
       }
     ])).toBe(true);
   });
+
+  it("never fails the workflow because of AI findings", () => {
+    expect(shouldFail([
+      {
+        id: "ai.scope",
+        severity: "warning",
+        title: "Scope concern",
+        details: "The change looks broad.",
+        label: "maintainerReview",
+        source: "ai"
+      }
+    ])).toBe(false);
+  });
+});
+
+describe("neutralizeUntrustedMarkdown", () => {
+  it("removes mentions, images, hidden links, and raw HTML", () => {
+    const value = neutralizeUntrustedMarkdown(
+      "Ping @maintainer and @org/team ![x](https://t.example/p.png) [docs](https://evil.example) <img src=x> mail a@b.dev `@code`"
+    );
+
+    expect(value).toBe(
+      "Ping `@maintainer` and `@org/team` x docs (https://evil.example) &lt;img src=x> mail a@b.dev '`@code`'"
+    );
+  });
+
+  it("does not let injected code spans reopen a mention", () => {
+    expect(neutralizeUntrustedMarkdown("see `x @alice` now")).toBe("see 'x `@alice`' now");
+    expect(neutralizeUntrustedMarkdown("``@bob``")).toBe("''`@bob`''");
+  });
+
+  it("neutralizes AI text inside report comments", () => {
+    const findings: Finding[] = [{
+      id: "ai.note",
+      severity: "notice",
+      title: "Ask @owner",
+      details: "See ![t](https://t.example/p.png).",
+      suggestion: "Contact @security-team.",
+      label: "maintainerReview",
+      source: "ai"
+    }];
+    const report = composeReport(subject, findings, defaultConfig, createReviewSummary(subject, findings, defaultConfig));
+
+    expect(report).toContain("`@owner`");
+    expect(report).toContain("- Contact `@security-team`.");
+    expect(report).not.toContain("https://t.example");
+  });
 });
 
 describe("shouldPostSkippedComment", () => {
@@ -241,6 +305,30 @@ describe("shouldRefreshExistingCleanReport", () => {
         source: "rule"
       }
     ])).toBe(false);
+  });
+
+  it("refreshes existing reports when a run would not post", () => {
+    const notice: Finding = {
+      id: "pr.linked_issue.missing",
+      severity: "notice",
+      title: "No linked issue found",
+      details: "No issue reference.",
+      label: "needsInfo",
+      source: "rule"
+    };
+    expect(shouldRefreshExistingCleanReport(defaultConfig, [notice])).toBe(true);
+    expect(shouldRefreshExistingCleanReport({
+      ...defaultConfig,
+      comment: { ...defaultConfig.comment, postWhen: "findings" }
+    }, [notice])).toBe(false);
+    expect(shouldRefreshExistingCleanReport({
+      ...defaultConfig,
+      comment: { ...defaultConfig.comment, postWhen: "always" }
+    }, [])).toBe(false);
+    expect(shouldRefreshExistingCleanReport({
+      ...defaultConfig,
+      comment: { ...defaultConfig.comment, updateExisting: false }
+    }, [])).toBe(false);
   });
 
   it("does not refresh comments in never mode", () => {

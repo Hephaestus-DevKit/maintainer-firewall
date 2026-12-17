@@ -41,7 +41,9 @@ Maintainer Firewall is built as a GitHub JavaScript Action with a small determin
 
 ## Main Modules
 
-- `src/index.ts`: thin action entry point for GitHub Action inputs, context, and side-effect sequencing.
+- `src/index.ts`: process entry point that calls `run()` and reports unexpected failures.
+- `src/main.ts`: `run()` orchestration for GitHub Action inputs, context, and side-effect sequencing. End-to-end tests in `tests/main.test.ts` mock `@actions/core` and `@actions/github`.
+- `src/workspace-path.ts`: workspace containment for JSON report paths.
 - `src/action-runtime.ts`: testable runtime helpers for boolean inputs, finding de-duplication, output values, best-effort writes, and run step summaries.
 - `src/annotations.ts`: optional GitHub Actions annotation emission.
 - `src/rules.ts`: deterministic issue and pull request findings.

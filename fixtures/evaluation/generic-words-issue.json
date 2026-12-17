@@ -1,0 +1,22 @@
+{
+  "name": "generic-words-issue",
+  "subject": {
+    "kind": "issue",
+    "number": 107,
+    "title": "It does not work",
+    "body": "I love this repo, but it does not work for me at all. For example, it fails every day. Please fix it as soon as possible because the whole team depends on it. Thanks a lot!",
+    "author": "reporter",
+    "labels": [],
+    "htmlUrl": "https://github.com/example/repo/issues/107",
+    "duplicateCandidates": []
+  },
+  "expectedFindings": [
+    "issue.reproduction.missing",
+    "issue.environment.missing"
+  ],
+  "unexpectedFindings": [
+    "issue.body.too_short"
+  ],
+  "expectedOutcome": "needs_info",
+  "expectedAiEligible": false
+}

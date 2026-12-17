@@ -35,7 +35,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Run Maintainer Firewall
-        uses: Hephaestus-DevKit/maintainer-firewall@v0.7.2
+        uses: Hephaestus-DevKit/maintainer-firewall@v0.8.0
         with:
           github-token: ${{ secrets.GITHUB_TOKEN }}
           dry-run: true
@@ -58,7 +58,7 @@ rules:
 
 comment:
   enabled: true
-  postWhen: findings  # Only comment when improvements are needed
+  postWhen: warnings  # Default: comment only for warning or error findings
 
 labeling:
   enabled: false      # Enable when ready to auto-label issues/PRs
@@ -85,7 +85,7 @@ These permissions apply to the pull request event in each example. For fork pull
 | `openai-api-key` | No | | API key for optional AI review. The runner can also supply `OPENAI_API_KEY`. |
 | `config-path` | No | `.maintainer-firewall.yml` | Repository-relative path to your firewall configuration. |
 | `dry-run` | No | `false` | When `true`, prevents writing comments, applying labels, or removing stale labels. |
-| `fail-on-findings` | No | `false` | Fail the action when a warning or error finding remains after rule policy is applied. |
+| `fail-on-findings` | No | `false` | Fail the action when a deterministic warning or error finding remains after rule policy is applied. AI findings never fail the action. |
 | `emit-annotations` | No | `false` | Emit findings as GitHub Actions notices, warnings, or errors. |
 | `write-step-summary` | No | `true` | Write the summary report to the GitHub Actions job run summary. |
 | `report-json-path` | No | | Path in the workspace to output a structured JSON report. |
@@ -121,7 +121,7 @@ These permissions apply to the pull request event in each example. For fork pull
 
 ## Development
 
-For development, use Node.js 20.x (20.19+), 22.x (22.12+), or 24 and later. GitHub runs the committed bundle specified in `action.yml`.
+For development, use Node.js 22.x (22.12+) or 24 and later. CI and releases use Node.js 24, which matches the `node24` runtime in `action.yml`. GitHub runs the committed bundle specified in `action.yml`.
 
 ```bash
 npm ci

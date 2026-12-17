@@ -10,10 +10,25 @@ import type {
   Subject
 } from "./types.js";
 
-const REPRODUCTION_PATTERN =
-  /\b(repro|reproduction|steps?|minimal|example|sandbox|codesandbox|stackblitz|repo|repository|command|actual|expected)\b/i;
-const ENVIRONMENT_PATTERN =
-  /\b(version|node|npm|pnpm|yarn|bun|browser|chrome|firefox|safari|edge|os|platform|environment|runtime|linux|ubuntu|macos|windows|android|ios|python|rust|cargo|go version|java)\b/i;
+// Prose evidence needs a specific phrase. Generic words such as "repo" or "example" do not count.
+const REPRODUCTION_PATTERN = new RegExp([
+  String.raw`\b(?:repro|reproduc\w*|codesandbox|stackblitz|sandbox|playground)\b`,
+  String.raw`\bsteps?\s*(?:to\s+reproduce\b|:)`,
+  String.raw`\bminimal\s+(?:example|reproduction|repro|case)\b`,
+  String.raw`\b(?:expected|actual)\s+(?:behaviou?r|result|output)\b`,
+  String.raw`\bexpected\b[^.\n]*\bactual\b`,
+  String.raw`\bactual\b[^.\n]*\bexpected\b`
+].join("|"), "i");
+const REPRODUCTION_SECTION_PATTERN = /\b(?:steps?|repro\w*|reproduc\w*|expected|actual|minimal|example|sandbox)\b/i;
+const ENVIRONMENT_PATTERN = new RegExp([
+  String.raw`\b(?:versions?|node(?:\.?js)?|npm|pnpm|yarn|bun|deno|browser|chrome|chromium|firefox|safari|platform|environment|runtime)\b`,
+  String.raw`\b(?:linux|ubuntu|debian|fedora|alpine|macos|mac\s+os|windows|android|ios|kernel|operating\s+system)\b`,
+  String.raw`\b(?:python|rustc|cargo|java|jdk|jvm|dotnet|go\s+1\.\d+)\b`,
+  String.raw`\bv\d+(?:\.\d+)+\b|\b\d+\.\d+\.\d+\b`
+].join("|"), "i");
+const ENVIRONMENT_SECTION_PATTERN = /\b(?:environment|env|versions?|system|platform|setup|runtime|os)\b/i;
+const NUMBERED_STEP_PATTERN = /^ {0,3}\d{1,2}[.)][ \t]+\S/;
+const EMPTY_FORM_FIELD_PATTERN = /^\s*_No response_\s*$/i;
 const LINKED_ISSUE_PATTERN =
   /(?:^|[^\w/#.\-])(?:[\w.-]+\/[\w.-]+)?#\d+\b|(?:^|[^\w/])https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/issues\/\d+(?![\w/])/i;
 const FENCE_PATTERN = /^ {0,3}(`{3,}|~{3,})(.*)$/;
@@ -52,7 +67,11 @@ function analyzeIssue(issue: IssueSubject, config: FirewallConfig): Finding[] {
 
   addRequiredSectionFindings(findings, lines, "issue", config.issue.requiredSections);
 
-  if (config.issue.requireReproduction && !hasIssueEvidence(lines, REPRODUCTION_PATTERN)) {
+  const evidenceExempt = isEvidenceExempt(issue, config);
+
+  if (config.issue.requireReproduction && !evidenceExempt &&
+      !hasIssueEvidence(lines, REPRODUCTION_PATTERN, REPRODUCTION_SECTION_PATTERN) &&
+      !hasNumberedSteps(lines)) {
     findings.push({
       id: "issue.reproduction.missing",
       severity: "warning",
@@ -64,7 +83,7 @@ function analyzeIssue(issue: IssueSubject, config: FirewallConfig): Finding[] {
     });
   }
 
-  if (config.issue.requireEnvironment && !hasIssueEvidence(lines, ENVIRONMENT_PATTERN)) {
+  if (config.issue.requireEnvironment && !evidenceExempt && !hasIssueEvidence(lines, ENVIRONMENT_PATTERN, ENVIRONMENT_SECTION_PATTERN)) {
     findings.push({
       id: "issue.environment.missing",
       severity: "notice",
@@ -94,11 +113,17 @@ function analyzeIssue(issue: IssueSubject, config: FirewallConfig): Finding[] {
   return findings;
 }
 
+// Feature requests, questions, and docs issues do not have a reproduction or environment.
+export function isEvidenceExempt(issue: IssueSubject, config: FirewallConfig): boolean {
+  const exempt = new Set(config.issue.evidenceExemptLabels.map((label) => label.toLowerCase()));
+  return issue.labels.some((label) => exempt.has(label.toLowerCase()));
+}
+
 function analyzePullRequest(pr: PullRequestSubject, config: FirewallConfig): Finding[] {
   const findings: Finding[] = analyzeSharedContent(`${pr.title}\n${pr.body}`, "pr", config);
   const lines = readBody(pr.body);
   const bodyLength = visibleBodyLength(lines);
-  const stats = summarizeChanges(pr.changedFiles);
+  const stats = summarizeChanges(pr);
 
   if (pr.draft) {
     findings.push({
@@ -107,7 +132,6 @@ function analyzePullRequest(pr: PullRequestSubject, config: FirewallConfig): Fin
       title: "Pull request is still a draft",
       details: "Draft pull requests are useful for early feedback, but they should stay out of the maintainer review queue.",
       suggestion: "Please mark the pull request ready for review when it is ready for maintainer review.",
-      label: "maintainerReview",
       source: "rule"
     });
   }
@@ -126,7 +150,7 @@ function analyzePullRequest(pr: PullRequestSubject, config: FirewallConfig): Fin
 
   addRequiredSectionFindings(findings, lines, "pr", config.pullRequest.requiredSections);
 
-  if (config.pullRequest.requireLinkedIssue && !hasLinkedIssue(lines)) {
+  if (config.pullRequest.requireLinkedIssue && !(pr.linkedIssueCount && pr.linkedIssueCount > 0) && !hasLinkedIssue(lines)) {
     findings.push({
       id: "pr.linked_issue.missing",
       severity: "notice",
@@ -220,13 +244,18 @@ function analyzeSharedContent(content: string, subjectKind: "issue" | "pr", conf
   return findings;
 }
 
-function summarizeChanges(files: ChangedFile[]): {
+function summarizeChanges(pr: PullRequestSubject): {
   fileCount: number;
   totalChanges: number;
 } {
+  const listed = {
+    fileCount: pr.changedFiles.length,
+    totalChanges: pr.changedFiles.reduce((sum, file) => sum + file.additions + file.deletions, 0)
+  };
+  // GitHub caps the file list, so prefer pull request totals when they are larger.
   return {
-    fileCount: files.length,
-    totalChanges: files.reduce((sum, file) => sum + file.additions + file.deletions, 0)
+    fileCount: Math.max(listed.fileCount, pr.changeTotals?.fileCount ?? 0),
+    totalChanges: Math.max(listed.totalChanges, pr.changeTotals?.totalChanges ?? 0)
   };
 }
 
@@ -241,12 +270,13 @@ function addRequiredSectionFindings(
   }
 
   const prose = lines.filter(({ kind }) => kind === "prose").map(({ text }) => text);
-  const headings = new Set(prose.map((text) => normalizeSection(sectionHeading(text) ?? "")));
-  const fields = prose.map((text) => text.trimStart().toLowerCase());
+  const headings = new Set(prose.map((text) => normalizeSection(sectionHeading(text) ?? boldHeading(text) ?? "")));
+  // Accept "Test plan: ...", "**Test plan:** ...", and "**Test plan**: ..." as filled fields.
+  const fields = prose.map((text) => text.trimStart().replace(/^[*_]+/, "").toLowerCase());
   const missing = requiredSections.filter((section) => {
     const name = normalizeSection(section);
     return !headings.has(name) && !fields.some((field) =>
-      field.startsWith(name) && field.slice(name.length).trimStart().startsWith(":"));
+      field.startsWith(name) && field.slice(name.length).replace(/^[*_]+/, "").trimStart().startsWith(":"));
   });
   if (missing.length === 0) {
     return;
@@ -272,8 +302,17 @@ function sectionHeading(line: string): string | undefined {
   return line.match(HEADING_PATTERN)?.[1]?.replace(/[ \t]+#+$/, "").trim();
 }
 
+// Template headings often vary in emphasis or trailing colons: "## Test plan:", "**Test plan**".
 function normalizeSection(section: string): string {
-  return section.trim().toLowerCase();
+  return section.trim()
+    .replace(/^[*_]+|[*_]+$/g, "")
+    .replace(/[:\uFF1A]\s*$/, "")
+    .trim()
+    .toLowerCase();
+}
+
+function boldHeading(line: string): string | undefined {
+  return line.match(/^ {0,3}(\*\*|__)(.+?)\1[ \t]*:?[ \t]*$/)?.[2];
 }
 
 function hasLinkedIssue(lines: BodyLine[]): boolean {
@@ -281,7 +320,11 @@ function hasLinkedIssue(lines: BodyLine[]): boolean {
     !/^ {0,3}#{1,6}[ \t]*#?\d+\b/.test(text) && LINKED_ISSUE_PATTERN.test(text));
 }
 
-function hasIssueEvidence(lines: BodyLine[], pattern: RegExp): boolean {
+function hasNumberedSteps(lines: BodyLine[]): boolean {
+  return lines.filter(({ text, kind }) => kind === "prose" && NUMBERED_STEP_PATTERN.test(text)).length >= 2;
+}
+
+function hasIssueEvidence(lines: BodyLine[], pattern: RegExp, sectionPattern: RegExp): boolean {
   let section = "";
   for (const { text, kind } of lines) {
     if (kind === "fence" || !text.trim()) {
@@ -294,7 +337,7 @@ function hasIssueEvidence(lines: BodyLine[], pattern: RegExp): boolean {
       continue;
     }
 
-    if (pattern.test(text) || pattern.test(section)) {
+    if (pattern.test(text) || sectionPattern.test(section)) {
       return true;
     }
   }
@@ -354,6 +397,9 @@ function readBody(body: string): BodyLine[] {
     if (marker && (marker.startsWith("~") || !fence?.[2]?.includes("`"))) {
       openFence = marker;
       lines.push({ text, kind: "fence" });
+    } else if (EMPTY_FORM_FIELD_PATTERN.test(text)) {
+      // GitHub issue forms write "_No response_" for empty optional fields.
+      lines.push({ text: "", kind: "prose" });
     } else {
       lines.push({ text, kind: /^(?: {4}|\t)/.test(text) ? "code" : "prose" });
     }
@@ -375,7 +421,9 @@ function hasTestChanges(files: ChangedFile[], testPathPatterns: string[]): boole
 
 function isTestPath(filename: string): boolean {
   return /(^|\/)(__tests__|tests?|spec)(\/|$)|\.(test|spec)\.[cm]?[jt]sx?$/i.test(filename) ||
-    /_test\.(go|py)$|(^|\/)test_[^/]+\.py$/i.test(filename);
+    /_test\.(go|py|rs|exs?)$|(^|\/)test_[^/]+\.py$|_spec\.rb$/i.test(filename) ||
+    // JVM, .NET, and Swift conventions are case-sensitive: FooTest.java, FooTests.cs, FooSpec.kt.
+    /[a-z0-9](Test|Tests|Spec|IT)\.(java|kt|kts|scala|groovy|cs|fs|vb|swift)$/.test(filename);
 }
 
 function matchesAny(filename: string, patterns: string[]): boolean {

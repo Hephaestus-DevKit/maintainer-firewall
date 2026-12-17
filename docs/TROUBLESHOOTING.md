@@ -17,7 +17,8 @@ Common causes:
 
 - `dry-run: true` suppresses labels, comments, and stale-label removals.
 - `comment.enabled: false` disables comments.
-- `comment.postWhen: findings` posts only when findings exist.
+- `comment.postWhen: warnings`, the default, posts only when warning or error findings exist. Notice-only results, such as a missing linked issue, appear in the step summary but not as a comment. An existing report is still refreshed.
+- `comment.postWhen: findings` posts whenever any finding exists, including notices.
 - `comment.postWhen: never` disables comments.
 - The job lacks `issues: write` or `pull-requests: write`.
 - For skipped subjects, the action updates an existing managed report by default but does not create a new skipped comment unless `comment.postWhen: always`.

@@ -99,7 +99,7 @@ describe("mergeConfig", () => {
       }
     });
 
-    expect(warnings).toContain("config.comment.postWhen should be one of: always, findings, never; using the default value.");
+    expect(warnings).toContain("config.comment.postWhen should be one of: always, warnings, findings, never; using the default value.");
     expect(warnings).toContain("config.comment.maxFindings should be at least 1; using 1 during normalization.");
     expect(warnings).toContain("config.ai.timeoutMs should be at least 1000; using 1000 during normalization.");
     expect(warnings).toContain("config.pullRequest.largeChangeThreshold should be at least 1; using 1 during normalization.");

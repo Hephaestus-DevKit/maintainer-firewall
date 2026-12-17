@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { defaultConfig } from "../src/config.js";
 import { analyzeSubject } from "../src/rules.js";
+import { createReviewSummary } from "../src/review.js";
 import type { IssueSubject, PullRequestSubject } from "../src/types.js";
 
 const pullRequest: PullRequestSubject = {
@@ -66,6 +67,62 @@ describe("analyzeSubject", () => {
       body: "## Reproduction\n```sh\n./start.sh\n```\n\n## Environment\nUbuntu 24.04"
     };
     expect(analyzeSubject(completed, defaultConfig).map(({ id }) => id)).toEqual(["issue.body.too_short"]);
+  });
+
+  it("does not treat generic words as reproduction or environment evidence", () => {
+    const issue: IssueSubject = {
+      kind: "issue",
+      number: 13,
+      title: "It does not work",
+      body: "I love this repo, but it does not work for me at all. For example, it fails every day. Please fix it as soon as possible because the whole team depends on it. Thanks a lot!",
+      author: "contributor",
+      labels: [],
+      htmlUrl: "https://github.com/example/repo/issues/13",
+      duplicateCandidates: []
+    };
+
+    expect(analyzeSubject(issue, defaultConfig).map(({ id }) => id)).toEqual([
+      "issue.reproduction.missing",
+      "issue.environment.missing"
+    ]);
+  });
+
+  it("skips reproduction and environment checks for feature requests and questions", () => {
+    const issue: IssueSubject = {
+      kind: "issue",
+      number: 15,
+      title: "Support dark mode in the dashboard",
+      body: "It would help teams who work at night if the dashboard offered a dark theme that follows the system preference and can be toggled in settings.",
+      author: "contributor",
+      labels: ["Enhancement"],
+      htmlUrl: "https://github.com/example/repo/issues/15",
+      duplicateCandidates: []
+    };
+
+    expect(analyzeSubject(issue, defaultConfig).map(({ id }) => id)).toEqual([]);
+    expect(createReviewSummary(issue, [], defaultConfig).passedChecks).toEqual([
+      "Issue body has enough detail",
+      "No likely duplicate found"
+    ]);
+    expect(analyzeSubject({ ...issue, labels: [] }, defaultConfig).map(({ id }) => id)).toEqual([
+      "issue.reproduction.missing",
+      "issue.environment.missing"
+    ]);
+  });
+
+  it("accepts numbered steps and version numbers as structured evidence", () => {
+    const issue: IssueSubject = {
+      kind: "issue",
+      number: 14,
+      title: "Export fails",
+      body: "Exporting a report fails after the latest upgrade to v2.4.1 of the package.\n\n1. Open the dashboard\n2. Click export\n3. See the blank file",
+      author: "contributor",
+      labels: [],
+      htmlUrl: "https://github.com/example/repo/issues/14",
+      duplicateCandidates: []
+    };
+
+    expect(analyzeSubject(issue, defaultConfig).map(({ id }) => id)).toEqual([]);
   });
 
   it("flags PRs with code changes and no tests", () => {
@@ -134,7 +191,11 @@ describe("analyzeSubject", () => {
   it.each([
     ["parser.go", "parser_test.go"],
     ["parser.py", "test_parser.py"],
-    ["parser.py", "parser_test.py"]
+    ["parser.py", "parser_test.py"],
+    ["Parser.java", "ParserTest.java"],
+    ["Parser.kt", "ParserSpec.kt"],
+    ["Parser.cs", "ParserTests.cs"],
+    ["parser.rb", "parser_spec.rb"]
   ])("recognizes colocated tests for %s in %s", (source, test) => {
     const pr = {
       ...pullRequest,
@@ -144,6 +205,42 @@ describe("analyzeSubject", () => {
     };
 
     expect(analyzeSubject(pr, defaultConfig).map(({ id }) => id)).not.toContain("pr.tests.missing");
+  });
+
+  it("does not treat source names that merely contain Test as tests", () => {
+    const pr = {
+      ...pullRequest,
+      changedFiles: ["src/Contest.java", "src/TestHarness.java"].map((filename) => ({
+        filename, status: "modified", additions: 3, deletions: 1, changes: 4
+      }))
+    };
+
+    expect(analyzeSubject(pr, defaultConfig).map(({ id }) => id)).toContain("pr.tests.missing");
+  });
+
+  it("accepts issues linked from the pull request sidebar", () => {
+    const pr: PullRequestSubject = {
+      ...pullRequest,
+      body: "This fixes a crash in the parser when the input is empty. The approach adds an early return and a regression test."
+    };
+
+    expect(analyzeSubject(pr, defaultConfig).map(({ id }) => id)).toContain("pr.linked_issue.missing");
+    expect(analyzeSubject({ ...pr, linkedIssueCount: 1 }, defaultConfig).map(({ id }) => id))
+      .not.toContain("pr.linked_issue.missing");
+    expect(analyzeSubject({ ...pr, linkedIssueCount: 0 }, defaultConfig).map(({ id }) => id))
+      .toContain("pr.linked_issue.missing");
+  });
+
+  it("uses pull request totals when the listed files undercount the change", () => {
+    const pr: PullRequestSubject = {
+      ...pullRequest,
+      changedFiles: [{ filename: "docs/a.md", status: "modified", additions: 10, deletions: 0, changes: 10 }],
+      changedFilesComplete: false,
+      changeTotals: { fileCount: 3500, totalChanges: 9000 }
+    };
+
+    const scope = analyzeSubject(pr, defaultConfig).find(({ id }) => id === "pr.scope.large");
+    expect(scope?.details).toContain("3500 files with 9000");
   });
 
   it("does not count deleted test files as test coverage for code changes", () => {
@@ -388,6 +485,24 @@ describe("analyzeSubject", () => {
       expect(findings.map(({ id }) => id)).not.toContain("pr.required_sections.missing");
     }
   );
+
+  it.each([
+    "## Test plan:\n\nRan npm test.",
+    "**Test plan**\n\nRan npm test.",
+    "__Test Plan:__\nRan npm test.",
+    "**Test plan:** ran npm test.",
+    "**Test plan**: ran npm test."
+  ])("accepts common template variants of a required section: %s", (section) => {
+    const findings = analyzeSubject({ ...pullRequest, body: `Fixes #1.\n\n${section}` }, sectionConfig);
+
+    expect(findings.map(({ id }) => id)).not.toContain("pr.required_sections.missing");
+  });
+
+  it("still requires the section name, not just bold text", () => {
+    const findings = analyzeSubject({ ...pullRequest, body: "Fixes #1.\n\n**Testing notes** pending." }, sectionConfig);
+
+    expect(findings.map(({ id }) => id)).toContain("pr.required_sections.missing");
+  });
 
   it("accepts a configured field label that contains a colon", () => {
     const pr = { ...pullRequest, body: "Test plan: Parser: ran npm test." };

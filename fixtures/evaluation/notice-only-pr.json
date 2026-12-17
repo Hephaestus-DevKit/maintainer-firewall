@@ -1,0 +1,40 @@
+{
+  "name": "notice-only-pr",
+  "subject": {
+    "kind": "pull_request",
+    "number": 204,
+    "title": "Fix parser crash on empty input",
+    "body": "This fixes a crash in the parser when the input is empty. The approach adds an early return and a regression test. Tested locally with npm test.",
+    "author": "contributor",
+    "labels": [],
+    "htmlUrl": "https://github.com/example/repo/pull/204",
+    "draft": false,
+    "baseRef": "main",
+    "headRef": "empty-input",
+    "changedFiles": [
+      {
+        "filename": "src/parser.ts",
+        "status": "modified",
+        "additions": 5,
+        "deletions": 1,
+        "changes": 6
+      },
+      {
+        "filename": "src/parser.test.ts",
+        "status": "modified",
+        "additions": 10,
+        "deletions": 0,
+        "changes": 10
+      }
+    ]
+  },
+  "expectedFindings": [
+    "pr.linked_issue.missing"
+  ],
+  "unexpectedFindings": [
+    "pr.tests.missing",
+    "pr.body.too_short"
+  ],
+  "expectedOutcome": "ready",
+  "expectedAiEligible": false
+}
