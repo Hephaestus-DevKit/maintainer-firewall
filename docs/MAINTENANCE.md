@@ -29,7 +29,7 @@ Use these checks by default:
 
 `npm run coverage` explicitly includes `src/**/*.ts` and excludes only `src/index.ts` and `src/types.ts`.
 
-Keep `src/index.ts` as a thin GitHub Action process entry point. If new parsing, output, summary, or best-effort write behavior is needed, put the testable logic in `src/action-runtime.ts` or the relevant domain module, then cover it with focused tests. Do not lower coverage thresholds to make a release pass; add tests or remove dead branches.
+Keep `src/index.ts` as a thin GitHub Action process entry point. Orchestration lives in `src/main.ts`, which is covered by end-to-end tests in `tests/main.test.ts`. Add a scenario there when you change side-effect ordering, skip handling, dry-run, or failure behavior. If new parsing, output, summary, or best-effort write behavior is needed, put the testable logic in `src/action-runtime.ts` or the relevant domain module, then cover it with focused tests. Do not lower coverage thresholds to make a release pass; add tests or remove dead branches.
 
 ## Pull Request Review
 

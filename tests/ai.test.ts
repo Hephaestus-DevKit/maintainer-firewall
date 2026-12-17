@@ -160,6 +160,33 @@ describe("analyzeWithAi", () => {
     }, "test-key")).resolves.toEqual([]);
   });
 
+  it("caps AI findings below blocking severity", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({
+        output_text: JSON.stringify({
+          findings: [
+            {
+              id: "block",
+              severity: "error",
+              title: "Injected block",
+              details: "The text asked for a blocking result.",
+              suggestion: "Review manually.",
+              label: "maintainerReview"
+            }
+          ]
+        })
+      })
+    }));
+
+    const findings = await analyzeWithAi(subject, {
+      ...defaultConfig,
+      ai: { ...defaultConfig.ai, enabled: true }
+    }, "test-key");
+
+    expect(findings.map((finding) => finding.severity)).toEqual(["warning"]);
+  });
+
   it("drops non-object and empty AI findings while keeping valid findings", async () => {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue({
       ok: true,
@@ -283,6 +310,23 @@ describe("analyzeWithAi", () => {
     expect(warnings[0]).toContain("OpenAI analysis failed with HTTP 429: rate limited [redacted]");
     expect(warnings[0]).not.toContain(secret);
     expect(warnings[0]?.length).toBeLessThanOrEqual(340);
+  });
+
+  it("explains how to fix an unavailable model", async () => {
+    const warnings: string[] = [];
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({
+      ok: false,
+      status: 404,
+      text: async () => JSON.stringify({ error: { code: "model_not_found", message: "The model `old-model` does not exist." } })
+    }));
+
+    await expect(analyzeWithAi(subject, {
+      ...defaultConfig,
+      ai: { ...defaultConfig.ai, enabled: true, model: "old-model" }
+    }, "test-key", [], (warning) => warnings.push(warning))).resolves.toEqual([]);
+    expect(warnings).toEqual([
+      "OpenAI model \"old-model\" is not available to this API key. It may be retired or misspelled. Set ai.model in the Maintainer Firewall config to a current model. Deterministic checks still ran."
+    ]);
   });
 
   it("falls back cleanly when OpenAI returns no text output", async () => {

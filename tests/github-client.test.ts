@@ -1,6 +1,6 @@
 import * as core from "@actions/core";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { applyLabels, buildSubject, getConfigRef, hasReportComment, removeLabels, upsertComment } from "../src/github-client.js";
+import { applyLabels, buildSubject, getConfigRef, hasReportComment, removeLabels, searchTerms, upsertComment } from "../src/github-client.js";
 
 const reportMarker = "<!-- maintainer-firewall:report -->";
 const reportAuthor = { id: 41898282, login: "github-actions[bot]" };
@@ -100,6 +100,50 @@ describe("buildSubject", () => {
         changedFilesComplete: false
       });
     expect(warning).toHaveBeenCalledWith(expect.stringContaining("File-based checks may be incomplete"));
+  });
+
+  it("records issues linked from the pull request sidebar when requested", async () => {
+    const graphql = vi.fn().mockResolvedValue({
+      repository: { pullRequest: { closingIssuesReferences: { totalCount: 2 } } }
+    });
+    const octokit = { paginate: vi.fn().mockResolvedValue([]), graphql, rest: { pulls: { listFiles: vi.fn() } } };
+
+    await expect(buildSubject(octokit as never, pullRequestContext({ changed_files: 0 }), 0, vi.fn(), 35, true))
+      .resolves.toMatchObject({ linkedIssueCount: 2 });
+    expect(graphql).toHaveBeenCalledWith(expect.stringContaining("closingIssuesReferences"), { owner: "octo", repo: "repo", number: 42 });
+
+    graphql.mockClear();
+    const unchecked = await buildSubject(octokit as never, pullRequestContext({ changed_files: 0 }), 0, vi.fn());
+    expect(unchecked).not.toHaveProperty("linkedIssueCount");
+    expect(graphql).not.toHaveBeenCalled();
+  });
+
+  it("falls back to the body check when linked issues cannot be read", async () => {
+    const warning = vi.fn();
+    const octokit = {
+      paginate: vi.fn().mockResolvedValue([]),
+      graphql: vi.fn().mockRejectedValue(new Error("GraphQL unavailable")),
+      rest: { pulls: { listFiles: vi.fn() } }
+    };
+
+    const subject = await buildSubject(octokit as never, pullRequestContext({ changed_files: 0 }), 0, warning, 35, true);
+
+    expect(subject).not.toHaveProperty("linkedIssueCount");
+    expect(warning).not.toHaveBeenCalled();
+  });
+
+  it("records pull request totals from the payload", async () => {
+    const octokit = {
+      paginate: vi.fn().mockResolvedValue([]),
+      rest: { pulls: { listFiles: vi.fn() } }
+    };
+
+    await expect(buildSubject(
+      octokit as never,
+      pullRequestContext({ changed_files: 3500, additions: 7000, deletions: 2000 }),
+      0,
+      vi.fn()
+    )).resolves.toMatchObject({ changeTotals: { fileCount: 3500, totalChanges: 9000 } });
   });
 
   it("builds issue subjects and skips duplicate search for short titles", async () => {
@@ -210,6 +254,17 @@ describe("buildSubject", () => {
     expect(search).toHaveBeenCalledWith({ q: "repo:octo/repo is:issue in:title parser crash startup", per_page: 16 });
     expect(subject).toMatchObject({ duplicateCandidates: [{ number: 12 }], duplicateSearchComplete: false });
     expect(warning).toHaveBeenCalledWith(expect.stringContaining("did not complete the duplicate issue search"));
+  });
+
+  it("explains when duplicate search hits the rate limit", async () => {
+    const warning = vi.fn();
+    const limited = Object.assign(new Error("API rate limit exceeded for installation"), { status: 403 });
+    const octokit = { rest: { search: { issuesAndPullRequests: vi.fn().mockRejectedValue(limited) } } };
+
+    const subject = await buildSubject(octokit as never, issueContext({ title: "Parser crash startup" }), 8, warning);
+
+    expect(subject).toMatchObject({ duplicateCandidates: [], duplicateSearchComplete: false });
+    expect(warning).toHaveBeenCalledWith(expect.stringContaining("search rate limit"));
   });
 
   it("warns and continues when duplicate issue search fails", async () => {
@@ -628,7 +683,12 @@ describe("getConfigRef", () => {
   });
 });
 
-function pullRequestContext(overrides: { changed_files?: number; base?: { ref: string; sha?: string } } = {}) {
+function pullRequestContext(overrides: {
+  changed_files?: number;
+  additions?: number;
+  deletions?: number;
+  base?: { ref: string; sha?: string };
+} = {}) {
   return {
     eventName: "pull_request_target",
     repo: {
@@ -689,3 +749,18 @@ function issueContext(overrides: Partial<{
     }
   } as never;
 }
+
+describe("searchTerms", () => {
+  it("drops generic triage words and keeps title order", () => {
+    expect(searchTerms("Bug: parser does not work with nested tuples")).toEqual(["parser", "nested", "tuples"]);
+  });
+
+  it("keeps the longest specific words when a title is long", () => {
+    expect(searchTerms("Renderer crashes exporting markdown tables containing emoji characters inside headings"))
+      .toEqual(["renderer", "exporting", "markdown", "containing", "characters", "headings"]);
+  });
+
+  it("falls back to all words when too few specific words remain", () => {
+    expect(searchTerms("Feature request: dark")).toEqual(["feature", "request", "dark"]);
+  });
+});

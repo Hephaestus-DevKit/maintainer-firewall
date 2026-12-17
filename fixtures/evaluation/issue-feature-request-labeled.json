@@ -1,0 +1,22 @@
+{
+  "name": "issue-feature-request-labeled",
+  "subject": {
+    "kind": "issue",
+    "number": 113,
+    "title": "Support dark mode",
+    "body": "It would help teams who work at night if the dashboard offered a dark theme that follows the system preference and can be toggled in settings.",
+    "author": "reporter",
+    "labels": [
+      "enhancement"
+    ],
+    "htmlUrl": "https://github.com/example/repo/issues/113",
+    "duplicateCandidates": []
+  },
+  "expectedFindings": [],
+  "unexpectedFindings": [
+    "issue.reproduction.missing",
+    "issue.environment.missing"
+  ],
+  "expectedOutcome": "ready",
+  "expectedAiEligible": false
+}

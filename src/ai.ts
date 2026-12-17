@@ -19,7 +19,7 @@ const RESPONSE_SCHEMA = {
         additionalProperties: false,
         properties: {
           id: { type: "string" },
-          severity: { type: "string", enum: ["notice", "warning", "error"] },
+          severity: { type: "string", enum: ["notice", "warning"] },
           title: { type: "string" },
           details: { type: "string" },
           suggestion: { type: "string" },
@@ -127,7 +127,12 @@ export async function analyzeWithAi(
     });
 
     if (!response.ok) {
-      const detail = sanitizeAiErrorDetail(await response.text(), apiKey, config.security.secretPatterns);
+      const rawDetail = await response.text();
+      const detail = sanitizeAiErrorDetail(rawDetail, apiKey, config.security.secretPatterns);
+      if (isUnavailableModel(response.status, rawDetail)) {
+        warningSink(`OpenAI model "${redactByPatterns(config.ai.model, config.security.secretPatterns)}" is not available to this API key. It may be retired or misspelled. Set ai.model in the Maintainer Firewall config to a current model. Deterministic checks still ran.`);
+        return [];
+      }
       warningSink(detail
         ? `OpenAI analysis failed with HTTP ${response.status}: ${detail}`
         : `OpenAI analysis failed with HTTP ${response.status}.`);
@@ -163,6 +168,11 @@ export async function analyzeWithAi(
     warningSink(`OpenAI analysis failed: ${sanitizeAiErrorDetail(getErrorMessage(error), apiKey, config.security.secretPatterns)}`);
     return [];
   }
+}
+
+function isUnavailableModel(status: number, body: string): boolean {
+  return (status === 404 || status === 400) &&
+    /model_not_found|does not exist|has been deprecated|model .* (?:is )?not (?:found|supported)/i.test(body);
 }
 
 function sanitizeAiErrorDetail(value: string, apiKey: string, secretPatterns: string[]): string {
@@ -338,10 +348,12 @@ function normalizeAiFinding(value: unknown, index: number, secretPatterns: strin
   }
 
   const record = value as Record<string, unknown>;
-  const severity = record.severity ?? "notice";
-  if (severity !== "notice" && severity !== "warning" && severity !== "error") {
+  const rawSeverity = record.severity ?? "notice";
+  if (rawSeverity !== "notice" && rawSeverity !== "warning" && rawSeverity !== "error") {
     return null;
   }
+  // AI reads untrusted text, so it can never produce a blocking error finding.
+  const severity = rawSeverity === "error" ? "warning" : rawSeverity;
 
   const title = normalizeAiText(record.title, AI_TITLE_MAX_CHARACTERS, secretPatterns);
   const details = normalizeAiText(record.details, AI_DETAILS_MAX_CHARACTERS, secretPatterns);

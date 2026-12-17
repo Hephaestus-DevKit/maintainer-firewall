@@ -1,0 +1,33 @@
+{
+  "name": "pr-docs-only",
+  "subject": {
+    "kind": "pull_request",
+    "number": 206,
+    "title": "Clarify install guide",
+    "body": "This clarifies the install guide for Windows users and fixes broken links in the troubleshooting section. No code changes.",
+    "author": "contributor",
+    "labels": [],
+    "htmlUrl": "https://github.com/example/repo/pull/206",
+    "draft": false,
+    "baseRef": "main",
+    "headRef": "topic",
+    "changedFiles": [
+      {
+        "filename": "docs/install.md",
+        "status": "modified",
+        "additions": 20,
+        "deletions": 8,
+        "changes": 28
+      }
+    ]
+  },
+  "expectedFindings": [
+    "pr.linked_issue.missing"
+  ],
+  "unexpectedFindings": [
+    "pr.tests.missing",
+    "pr.scope.large"
+  ],
+  "expectedOutcome": "ready",
+  "expectedAiEligible": false
+}

@@ -1,0 +1,21 @@
+{
+  "name": "issue-stack-trace-only",
+  "subject": {
+    "kind": "issue",
+    "number": 112,
+    "title": "TypeError in parser",
+    "body": "The parser throws when it receives an empty document. Running on Node v20.11.0 with the default config.\n\n```\nTypeError: Cannot read properties of undefined (reading 'length')\n    at parse (src/parser.ts:42:17)\n```",
+    "author": "reporter",
+    "labels": [],
+    "htmlUrl": "https://github.com/example/repo/issues/112",
+    "duplicateCandidates": []
+  },
+  "expectedFindings": [
+    "issue.reproduction.missing"
+  ],
+  "unexpectedFindings": [
+    "issue.environment.missing"
+  ],
+  "expectedOutcome": "needs_info",
+  "expectedAiEligible": false
+}

@@ -12,6 +12,13 @@ updates:
           - "*"
     labels:
       - dependencies
+    ignore:
+      # TypeScript 7 ships without the JavaScript compiler API that @vercel/ncc uses to bundle dist/.
+      - dependency-name: typescript
+        update-types: ["version-update:semver-major"]
+      # Keep Node type definitions on the action runtime major (node24).
+      - dependency-name: "@types/node"
+        update-types: ["version-update:semver-major"]
   - package-ecosystem: github-actions
     directory: /
     schedule:

@@ -1,0 +1,37 @@
+{
+  "name": "pr-java-colocated-tests",
+  "subject": {
+    "kind": "pull_request",
+    "number": 205,
+    "title": "Fix date parsing",
+    "body": "Fixes #50. Handles ISO week dates in the parser and adds coverage for the week-53 edge case that failed in production. The change is limited to the parser class.",
+    "author": "contributor",
+    "labels": [],
+    "htmlUrl": "https://github.com/example/repo/pull/205",
+    "draft": false,
+    "baseRef": "main",
+    "headRef": "topic",
+    "changedFiles": [
+      {
+        "filename": "src/main/java/DateParser.java",
+        "status": "modified",
+        "additions": 30,
+        "deletions": 4,
+        "changes": 34
+      },
+      {
+        "filename": "src/main/java/DateParserTest.java",
+        "status": "modified",
+        "additions": 40,
+        "deletions": 0,
+        "changes": 40
+      }
+    ]
+  },
+  "expectedFindings": [],
+  "unexpectedFindings": [
+    "pr.tests.missing"
+  ],
+  "expectedOutcome": "ready",
+  "expectedAiEligible": false
+}

@@ -33,6 +33,8 @@ export interface EffectiveConfigPayload {
       requireReproduction: boolean;
       requireEnvironment: boolean;
       duplicateSearchLimit: number;
+      duplicateMinSimilarityPercent: number;
+      evidenceExemptLabels: string[];
       requiredSections: string[];
     };
     pullRequest: {
@@ -113,6 +115,8 @@ export function createEffectiveConfigPayload(
         requireReproduction: config.issue.requireReproduction,
         requireEnvironment: config.issue.requireEnvironment,
         duplicateSearchLimit: config.issue.duplicateSearchLimit,
+        duplicateMinSimilarityPercent: config.issue.duplicateMinSimilarityPercent,
+        evidenceExemptLabels: redactStringArray(config.issue.evidenceExemptLabels, secretPatterns),
         requiredSections: redactStringArray(config.issue.requiredSections, secretPatterns)
       },
       pullRequest: {

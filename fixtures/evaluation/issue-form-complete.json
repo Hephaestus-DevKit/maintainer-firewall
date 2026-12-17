@@ -1,0 +1,21 @@
+{
+  "name": "issue-form-complete",
+  "subject": {
+    "kind": "issue",
+    "number": 110,
+    "title": "Export drops the last row",
+    "body": "### Describe the bug\n\nExporting a table to CSV drops the final row when the table has a footer.\n\n### Steps to reproduce\n\n1. Create a table with a footer\n2. Click Export CSV\n3. Open the file\n\n### Version\n\n3.2.1\n\n### Additional context\n\n_No response_",
+    "author": "reporter",
+    "labels": [],
+    "htmlUrl": "https://github.com/example/repo/issues/110",
+    "duplicateCandidates": []
+  },
+  "expectedFindings": [],
+  "unexpectedFindings": [
+    "issue.reproduction.missing",
+    "issue.environment.missing",
+    "issue.body.too_short"
+  ],
+  "expectedOutcome": "ready",
+  "expectedAiEligible": false
+}
