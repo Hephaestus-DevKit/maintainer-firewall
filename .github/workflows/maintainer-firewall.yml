@@ -22,7 +22,7 @@ jobs:
       # Pin the latest release to a full commit SHA, like every other action in this repository.
       # Organizations that require SHA pinning reject branch or tag refs with a startup_failure.
       # Dependabot bumps this reference after each release.
-      - uses: Hephaestus-DevKit/maintainer-firewall@b1f8e58844e6fec6ebfdbdd922702591f902971a # v0.8.0
+      - uses: Hephaestus-DevKit/maintainer-firewall@2061b5ca884cf9a125952a2159cada183c9fbe92 # v0.8.1
         with:
           github-token: ${{ secrets.GITHUB_TOKEN }}
           report-json-path: maintainer-firewall-report.json
