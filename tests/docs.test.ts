@@ -118,6 +118,7 @@ describe("project documentation", () => {
     expect(() => parse(readFileSync(".github/workflows/release.yml", "utf8"))).not.toThrow();
     expect(() => parse(readFileSync(".github/workflows/codeql.yml", "utf8"))).not.toThrow();
     expect(() => parse(readFileSync(".github/workflows/scorecard.yml", "utf8"))).not.toThrow();
+    expect(() => parse(readFileSync(".github/workflows/dependabot-rebundle.yml", "utf8"))).not.toThrow();
     expect(() => parse(readFileSync("examples/workflow.metrics.yml", "utf8"))).not.toThrow();
   });
 
