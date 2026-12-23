@@ -194,6 +194,6 @@ npm run ci
 
 `verify:dist` lists missing, changed, or unexpected files in `dist/`. Run `npm run bundle`, remove any obsolete files named in the output, then rerun the check and include the resulting bundle changes in your commit.
 
-Dependabot pull requests that update runtime dependencies fail this check, because Dependabot changes only `package.json` and the lockfile. Check out the PR branch, run `npm ci && npm run bundle`, then commit and push the `dist/` changes.
+Dependabot pull requests that update runtime dependencies fail this check until `dist/` is rebuilt, because Dependabot changes only `package.json` and the lockfile. In this repository the `Dependabot Rebundle` workflow pushes the rebuilt `dist/` automatically. By hand: check out the PR branch, run `npm ci && npm run bundle`, then commit and push the `dist/` changes.
 
 The Release workflow expects the `v`-prefixed version from `package.json` as its tag. Check that the tagged commit contains the intended version before publishing.

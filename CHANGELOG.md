@@ -2,6 +2,12 @@
 
 All notable changes to Maintainer Firewall will be documented in this file.
 
+## Unreleased
+
+### Maintenance
+
+- Add the `Dependabot Rebundle` workflow. It rebuilds `dist/` for Dependabot npm updates and pushes the result to the PR branch, so runtime dependency PRs no longer fail `verify:dist`. The build runs without secrets, and the push job never runs dependency code.
+
 ## 0.8.1 - Pinned self-check and dependency refresh
 
 ### Fixes

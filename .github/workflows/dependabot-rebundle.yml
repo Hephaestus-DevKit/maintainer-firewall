@@ -1,0 +1,141 @@
+name: Dependabot Rebundle
+
+# Dependabot updates package.json and the lockfile but never regenerates dist/,
+# so runtime dependency updates fail verify:dist. This workflow rebuilds dist/
+# and pushes it back to the Dependabot branch.
+#
+# Security model:
+# - The build job runs dependency code with a read-only token and no secrets.
+# - The push job never runs repository or dependency code. It only copies the
+#   built dist/ files into a fresh checkout and pushes with a deploy key.
+#   Pushes made with a deploy key trigger CI, unlike pushes made with GITHUB_TOKEN.
+# - The deploy key is stored as both a Dependabot secret (for Dependabot events)
+#   and an Actions secret (for manual runs) named DIST_DEPLOY_KEY.
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+    paths:
+      - package.json
+      - package-lock.json
+  workflow_dispatch:
+    inputs:
+      pr:
+        description: Pull request number to rebundle (same-repository branch)
+        required: true
+        type: number
+
+permissions:
+  contents: read
+
+concurrency:
+  group: dependabot-rebundle-${{ github.event.pull_request.number || inputs.pr }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.pull_request.user.login == 'dependabot[bot]' &&
+       github.event.pull_request.head.repo.full_name == github.repository &&
+       startsWith(github.event.pull_request.head.ref, 'dependabot/npm_and_yarn/'))
+    runs-on: ubuntu-latest
+    outputs:
+      branch: ${{ steps.target.outputs.branch }}
+      sha: ${{ steps.target.outputs.sha }}
+      changed: ${{ steps.diff.outputs.changed }}
+    steps:
+      - name: Resolve pull request
+        id: target
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT_BRANCH: ${{ github.event.pull_request.head.ref }}
+          EVENT_SHA: ${{ github.event.pull_request.head.sha }}
+          INPUT_PR: ${{ inputs.pr }}
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = "workflow_dispatch" ]; then
+            data=$(gh pr view "$INPUT_PR" --repo "$GITHUB_REPOSITORY" \
+              --json headRefName,headRefOid,headRepository,headRepositoryOwner,state)
+            state=$(jq -r .state <<<"$data")
+            owner=$(jq -r .headRepositoryOwner.login <<<"$data")
+            repo=$(jq -r .headRepository.name <<<"$data")
+            if [ "$state" != "OPEN" ] || [ "$owner/$repo" != "$GITHUB_REPOSITORY" ]; then
+              echo "::error::PR #$INPUT_PR must be open and use a branch in $GITHUB_REPOSITORY."
+              exit 1
+            fi
+            branch=$(jq -r .headRefName <<<"$data")
+            sha=$(jq -r .headRefOid <<<"$data")
+          else
+            branch="$EVENT_BRANCH"
+            sha="$EVENT_SHA"
+          fi
+          echo "branch=$branch" >> "$GITHUB_OUTPUT"
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v6
+        with:
+          ref: ${{ steps.target.outputs.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v6
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - run: npm run bundle
+      - name: Detect dist changes
+        id: diff
+        run: |
+          git add --all dist
+          if git diff --cached --quiet -- dist; then
+            echo "dist/ is already up to date."
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+          else
+            git diff --cached --stat -- dist
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          fi
+          if [ -n "$(git status --porcelain -- . ':!dist')" ]; then
+            echo "::error::Bundling changed files outside dist/."
+            git status --porcelain -- . ':!dist'
+            exit 1
+          fi
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: steps.diff.outputs.changed == 'true'
+        with:
+          name: dist
+          path: dist/
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 1
+
+  push:
+    needs: build
+    if: needs.build.outputs.changed == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v6
+        with:
+          ref: ${{ needs.build.outputs.sha }}
+          ssh-key: ${{ secrets.DIST_DEPLOY_KEY }}
+          persist-credentials: true
+      - name: Replace dist with the built bundle
+        run: rm -rf dist
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: dist
+          path: dist
+      - name: Commit and push
+        env:
+          BRANCH: ${{ needs.build.outputs.branch }}
+        run: |
+          if [ -n "$(git status --porcelain -- . ':!dist')" ]; then
+            echo "::error::Only dist/ may change."
+            exit 1
+          fi
+          git add --all dist
+          if git diff --cached --quiet; then
+            echo "dist/ is already up to date."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Rebundle dist for dependency update"
+          git push origin "HEAD:refs/heads/$BRANCH"

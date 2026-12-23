@@ -74,8 +74,10 @@ For dependency PRs:
 
 - Run `npm run ci`.
 - Run `npm run release:check` when the update touches build, bundle, test, release, or GitHub Actions tooling.
-- Runtime dependency PRs (the `node-runtime` group) always need a rebundle. Dependabot does not regenerate `dist/`, so their `verify:dist` check fails until you check out the branch, run `npm ci && npm run bundle`, and push the `dist/` changes.
-- When several dependency PRs change the lockfile or `dist/`, merge one, then rebase or recreate the next before bundling to avoid lockfile conflicts.
+- Dependabot does not regenerate `dist/`. The `Dependabot Rebundle` workflow does it: on Dependabot npm PRs it rebuilds `dist/` and pushes a `Rebundle dist for dependency update` commit to the PR branch, which reruns CI. If the push job fails, check that the `DIST_DEPLOY_KEY` secret and its write deploy key exist.
+- To rebundle a PR by hand, run the workflow from the Actions tab with the PR number, or check out the branch, run `npm ci && npm run bundle`, and push the `dist/` changes.
+- After the rebundle commit, Dependabot no longer rebases that PR on its own. Comment `@dependabot recreate` if it falls behind; the workflow rebundles the recreated branch.
+- When several dependency PRs change the lockfile or `dist/`, merge one, then let Dependabot rebase or recreate the next to avoid lockfile conflicts.
 - Keep action version bumps and generated lockfile changes in the same PR.
 - The self-check workflow pins Maintainer Firewall to a release commit SHA. Dependabot proposes the bump after each release; merge it to dogfood the new version.
 

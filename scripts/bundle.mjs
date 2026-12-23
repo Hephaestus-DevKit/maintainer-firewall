@@ -69,7 +69,7 @@ function verifyBundle() {
         "Bundle drift detected.",
         ...differences.sort(),
         "Run npm run bundle to refresh generated files and remove any obsolete files listed above.",
-        "Dependabot updates to runtime dependencies need the same step: check out the PR branch, run npm ci && npm run bundle, and push the dist/ changes."
+        "Dependabot PRs are rebundled by the Dependabot Rebundle workflow. To do it by hand, check out the PR branch, run npm ci && npm run bundle, and push the dist/ changes."
       ].join("\n"));
     }
 
