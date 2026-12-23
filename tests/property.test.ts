@@ -1,4 +1,4 @@
-import fc from "fast-check";
+import * as fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import { compileConfigRegex, replaceByConfiguredRegexes } from "../src/regex.js";
 import { redactByPatterns } from "../src/redaction.js";
