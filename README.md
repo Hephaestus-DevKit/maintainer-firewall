@@ -35,7 +35,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Run Maintainer Firewall
-        uses: Hephaestus-DevKit/maintainer-firewall@v0.8.1
+        uses: Hephaestus-DevKit/maintainer-firewall@v0.9.0
         with:
           github-token: ${{ secrets.GITHUB_TOKEN }}
           dry-run: true

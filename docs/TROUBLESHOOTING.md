@@ -13,12 +13,12 @@ Check:
 
 ## The Workflow Shows `startup_failure`
 
-A `startup_failure` with no jobs means GitHub rejected the workflow before it ran, so Maintainer Firewall never started. The most common cause is an organization or repository policy that requires actions to be pinned to a full commit SHA. Branch refs such as `@main` and tag refs such as `@v0.8.1` are then refused.
+A `startup_failure` with no jobs means GitHub rejected the workflow before it ran, so Maintainer Firewall never started. The most common cause is an organization or repository policy that requires actions to be pinned to a full commit SHA. Branch refs such as `@main` and tag refs such as `@v0.9.0` are then refused.
 
 Pin every `uses:` reference in the workflow to a commit SHA, keeping the version as a comment:
 
 ```yaml
-- uses: Hephaestus-DevKit/maintainer-firewall@<full-commit-sha> # v0.8.1
+- uses: Hephaestus-DevKit/maintainer-firewall@<full-commit-sha> # v0.9.0
 ```
 
 If the workflow is already pinned, open the run page. GitHub shows the policy or syntax error there.

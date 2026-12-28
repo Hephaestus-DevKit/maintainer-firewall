@@ -2,7 +2,7 @@
 
 All notable changes to Maintainer Firewall will be documented in this file.
 
-## Unreleased
+## 0.9.0 - Field-tuned triage
 
 ### Triage accuracy
 
