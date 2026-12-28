@@ -46578,6 +46578,7 @@ const ENVIRONMENT_PATTERN = new RegExp([
 const ENVIRONMENT_SECTION_PATTERN = /\b(?:environment|env|versions?|system|platform|setup|runtime|os)\b/i;
 const NUMBERED_STEP_PATTERN = /^ {0,3}\d{1,2}[.)][ \t]+\S/;
 const EMPTY_FORM_FIELD_PATTERN = /^\s*_No response_\s*$/i;
+const EMPTY_LIST_ITEM_PATTERN = /^\s*(?:[-*+]|\d{1,2}[.)])\s*$/;
 const LINKED_ISSUE_PATTERN = /(?:^|[^\w/#.\-])(?:[\w.-]+\/[\w.-]+)?#\d+\b|(?:^|[^\w/])https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/issues\/\d+(?![\w/])/i;
 const FENCE_PATTERN = /^ {0,3}(`{3,}|~{3,})(.*)$/;
 const HEADING_PATTERN = /^ {0,3}#{1,6}[ \t]+(.+?)\s*$/;
@@ -46592,7 +46593,7 @@ function analyzeIssue(issue, config) {
     const findings = analyzeSharedContent(`${issue.title}\n${issue.body}`, "issue", config);
     const lines = readBody(issue.body);
     const bodyLength = visibleBodyLength(lines);
-    if (bodyLength < config.issue.minBodyCharacters) {
+    if (bodyLength < config.issue.minBodyCharacters && !isTrustedAuthor(issue, config)) {
         findings.push({
             id: "issue.body.too_short",
             severity: "warning",
@@ -46645,16 +46646,52 @@ function analyzeIssue(issue, config) {
     }
     return findings;
 }
-// Feature requests, questions, and docs issues do not have a reproduction or environment.
+// Feature requests, questions, docs issues, and issues filed by maintainers do not need
+// a reproduction or environment.
 function isEvidenceExempt(issue, config) {
-    const exempt = new Set(config.issue.evidenceExemptLabels.map((label) => label.toLowerCase()));
-    return issue.labels.some((label) => exempt.has(label.toLowerCase()));
+    return hasExemptLabel(issue.labels, config.issue.evidenceExemptLabels) ||
+        isTrustedAuthor(issue, config) ||
+        looksLikeFeatureRequest(issue);
+}
+function isTrustedAuthor(subject, config) {
+    const association = subject.authorAssociation?.toUpperCase();
+    const trusted = subject.kind === "issue"
+        ? config.issue.trustedAuthorAssociations
+        : config.pullRequest.trustedAuthorAssociations;
+    return Boolean(association) && trusted.some((value) => value.toUpperCase() === association);
+}
+// Repositories spell the same label many ways: "feature-request", "type: feature", "kind/enhancement".
+function normalizeLabel(label) {
+    return ` ${label.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim()} `;
+}
+function hasExemptLabel(labels, exemptLabels) {
+    const exempt = exemptLabels.map(normalizeLabel).filter((label) => label.trim());
+    return labels.some((label) => {
+        const normalized = normalizeLabel(label);
+        return exempt.some((value) => normalized.includes(value));
+    });
+}
+const FEATURE_TITLE_PATTERN = /^\s*(?:\[\s*(?:feat(?:ure)?(?:\s+request)?|enhancement|proposal|rfc|docs?|question|chore|task)\s*\]|(?:feat(?:ure)?(?:\s+request)?|proposal|rfc|docs?|chore)\s*(?:\([^)]*\))?\s*:)/i;
+const FEATURE_HEADING_PATTERN = /^(?:describe the feature|is your feature request related|feature request|feature description|proposed solution|suggested solution|proposal|motivation|use cases?|acceptance criteria|alternatives considered|describe alternatives)\b/i;
+function looksLikeFeatureRequest(issue) {
+    if (FEATURE_TITLE_PATTERN.test(issue.title)) {
+        return true;
+    }
+    return readBody(issue.body).some((line) => {
+        if (line.kind !== "prose") {
+            return false;
+        }
+        const heading = sectionHeading(line.text);
+        return heading !== undefined && FEATURE_HEADING_PATTERN.test(heading);
+    });
 }
 function analyzePullRequest(pr, config) {
     const findings = analyzeSharedContent(`${pr.title}\n${pr.body}`, "pr", config);
     const lines = readBody(pr.body);
     const bodyLength = visibleBodyLength(lines);
-    const stats = summarizeChanges(pr);
+    const stats = summarizeChanges(pr, config.pullRequest.largeChangeIgnorePatterns);
+    // Maintainers' own pull requests skip the description and linked-issue requests.
+    const trustedAuthor = isTrustedAuthor(pr, config);
     if (pr.draft) {
         findings.push({
             id: "pr.draft",
@@ -46665,7 +46702,7 @@ function analyzePullRequest(pr, config) {
             source: "rule"
         });
     }
-    if (bodyLength < config.pullRequest.minBodyCharacters) {
+    if (bodyLength < config.pullRequest.minBodyCharacters && !trustedAuthor) {
         findings.push({
             id: "pr.body.too_short",
             severity: "warning",
@@ -46677,7 +46714,7 @@ function analyzePullRequest(pr, config) {
         });
     }
     addRequiredSectionFindings(findings, lines, "pr", config.pullRequest.requiredSections);
-    if (config.pullRequest.requireLinkedIssue && !(pr.linkedIssueCount && pr.linkedIssueCount > 0) && !hasLinkedIssue(lines)) {
+    if (config.pullRequest.requireLinkedIssue && !trustedAuthor && !(pr.linkedIssueCount && pr.linkedIssueCount > 0) && !hasLinkedIssue(lines)) {
         findings.push({
             id: "pr.linked_issue.missing",
             severity: "notice",
@@ -46758,7 +46795,17 @@ function analyzeSharedContent(content, subjectKind, config) {
     }
     return findings;
 }
-function summarizeChanges(pr) {
+function summarizeChanges(pr, ignorePatterns) {
+    const listedComplete = pr.changedFilesComplete !== false &&
+        pr.changedFiles.length >= (pr.changeTotals?.fileCount ?? 0);
+    if (listedComplete) {
+        // Lockfiles, snapshots, and other generated files inflate the size without adding review work.
+        const reviewed = pr.changedFiles.filter((file) => !matchesAny(file.filename, ignorePatterns));
+        return {
+            fileCount: reviewed.length,
+            totalChanges: reviewed.reduce((sum, file) => sum + file.additions + file.deletions, 0)
+        };
+    }
     const listed = {
         fileCount: pr.changedFiles.length,
         totalChanges: pr.changedFiles.reduce((sum, file) => sum + file.additions + file.deletions, 0)
@@ -46886,8 +46933,9 @@ function readBody(body) {
             openFence = marker;
             lines.push({ text, kind: "fence" });
         }
-        else if (EMPTY_FORM_FIELD_PATTERN.test(text)) {
-            // GitHub issue forms write "_No response_" for empty optional fields.
+        else if (EMPTY_FORM_FIELD_PATTERN.test(text) || EMPTY_LIST_ITEM_PATTERN.test(text)) {
+            // GitHub issue forms write "_No response_" for empty optional fields, and Markdown
+            // templates leave placeholders such as "1." or "-" that the author never filled in.
             lines.push({ text: "", kind: "prose" });
         }
         else {
@@ -47330,9 +47378,12 @@ const defaultConfig = {
             "enhancement",
             "feature",
             "feature request",
+            "proposal",
             "question",
-            "documentation"
+            "documentation",
+            "docs"
         ],
+        trustedAuthorAssociations: ["OWNER", "MEMBER", "COLLABORATOR"],
         requiredSections: []
     },
     pullRequest: {
@@ -47341,6 +47392,29 @@ const defaultConfig = {
         requireLinkedIssue: true,
         requireTestsForCodeChanges: true,
         largeChangeThreshold: 800,
+        largeChangeIgnorePatterns: [
+            "**/package-lock.json",
+            "**/npm-shrinkwrap.json",
+            "**/pnpm-lock.yaml",
+            "**/yarn.lock",
+            "**/bun.lock",
+            "**/bun.lockb",
+            "**/Cargo.lock",
+            "**/go.sum",
+            "**/poetry.lock",
+            "**/uv.lock",
+            "**/Pipfile.lock",
+            "**/composer.lock",
+            "**/Gemfile.lock",
+            "**/Podfile.lock",
+            "**/packages.lock.json",
+            "**/*.lock.yml",
+            "**/__snapshots__/**",
+            "**/*.snap",
+            "**/*.min.js",
+            "**/*.min.css"
+        ],
+        trustedAuthorAssociations: ["OWNER", "MEMBER", "COLLABORATOR"],
         sensitivePaths: [
             ".github/workflows/**",
             "package-lock.json",
@@ -47576,12 +47650,15 @@ function normalizeConfig(config) {
             duplicateSearchLimit: Math.max(0, config.issue.duplicateSearchLimit),
             duplicateMinSimilarityPercent: Math.min(MAX_DUPLICATE_SIMILARITY_PERCENT, Math.max(1, config.issue.duplicateMinSimilarityPercent)),
             evidenceExemptLabels: config.issue.evidenceExemptLabels ?? [],
+            trustedAuthorAssociations: config.issue.trustedAuthorAssociations ?? [],
             requiredSections: config.issue.requiredSections ?? []
         },
         pullRequest: {
             ...config.pullRequest,
             minBodyCharacters: Math.max(0, config.pullRequest.minBodyCharacters),
             largeChangeThreshold: Math.max(1, config.pullRequest.largeChangeThreshold),
+            largeChangeIgnorePatterns: config.pullRequest.largeChangeIgnorePatterns ?? [],
+            trustedAuthorAssociations: config.pullRequest.trustedAuthorAssociations ?? [],
             sensitivePaths: config.pullRequest.sensitivePaths ?? [],
             testPathPatterns: config.pullRequest.testPathPatterns ?? [],
             requiredSections: config.pullRequest.requiredSections ?? []
@@ -47759,6 +47836,7 @@ function createEffectiveConfigPayload(config, configPath, options, diagnostics) 
                 duplicateSearchLimit: config.issue.duplicateSearchLimit,
                 duplicateMinSimilarityPercent: config.issue.duplicateMinSimilarityPercent,
                 evidenceExemptLabels: redactStringArray(config.issue.evidenceExemptLabels, secretPatterns),
+                trustedAuthorAssociations: redactStringArray(config.issue.trustedAuthorAssociations, secretPatterns),
                 requiredSections: redactStringArray(config.issue.requiredSections, secretPatterns)
             },
             pullRequest: {
@@ -47767,6 +47845,8 @@ function createEffectiveConfigPayload(config, configPath, options, diagnostics) 
                 requireLinkedIssue: config.pullRequest.requireLinkedIssue,
                 requireTestsForCodeChanges: config.pullRequest.requireTestsForCodeChanges,
                 largeChangeThreshold: config.pullRequest.largeChangeThreshold,
+                largeChangeIgnorePatterns: config.pullRequest.largeChangeIgnorePatterns.length,
+                trustedAuthorAssociations: redactStringArray(config.pullRequest.trustedAuthorAssociations, secretPatterns),
                 requiredSections: redactStringArray(config.pullRequest.requiredSections, secretPatterns),
                 sensitivePathPatterns: config.pullRequest.sensitivePaths.length,
                 testPathPatterns: config.pullRequest.testPathPatterns.length
@@ -47998,6 +48078,7 @@ async function buildSubject(octokit, context, duplicateSearchLimit, warningSink 
             author: issue.user?.login ?? "unknown",
             labels: extractLabelNames(issue.labels),
             htmlUrl: issue.html_url,
+            ...(typeof issue.author_association === "string" ? { authorAssociation: issue.author_association } : {}),
             ...duplicates
         };
     }
@@ -48017,6 +48098,7 @@ async function buildSubject(octokit, context, duplicateSearchLimit, warningSink 
             labels: extractLabelNames(pullRequest.labels),
             htmlUrl: pullRequest.html_url,
             draft: Boolean(pullRequest.draft),
+            ...(typeof pullRequest.author_association === "string" ? { authorAssociation: pullRequest.author_association } : {}),
             baseRef: pullRequest.base?.ref ?? "",
             headRef: pullRequest.head?.ref ?? "",
             ...files,

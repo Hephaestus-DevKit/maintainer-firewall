@@ -17,7 +17,7 @@ AI-assisted findings also include IDs. Model-provided IDs are normalized into st
 | `pr.body.too_short` | Pull requests | warning | `needsInfo` | Visible pull request body is shorter than `pullRequest.minBodyCharacters`. | `pullRequest.minBodyCharacters` |
 | `pr.required_sections.missing` | Pull requests | warning | `needsInfo` | Required pull request template headings are missing. Headings, bold lines such as `**Test plan**`, and fields such as `Test plan:` count, with or without a trailing colon. | `pullRequest.requiredSections` |
 | `pr.linked_issue.missing` | Pull requests | notice | `needsInfo` | Pull request prose contains no issue reference such as `#123`, `owner/repo#123`, or a GitHub issue URL, and GitHub reports no issue linked from the pull request sidebar. | `pullRequest.requireLinkedIssue` |
-| `pr.scope.large` | Pull requests | warning | `largeScope` | Changed line count exceeds `pullRequest.largeChangeThreshold`. | `pullRequest.largeChangeThreshold` |
+| `pr.scope.large` | Pull requests | warning | `largeScope` | Changed line count, excluding generated files, exceeds `pullRequest.largeChangeThreshold`. | `pullRequest.largeChangeThreshold`, `pullRequest.largeChangeIgnorePatterns` |
 | `pr.tests.missing` | Pull requests | warning | `needsTests` | The complete file list shows code changes without non-deleted test files. | `pullRequest.requireTestsForCodeChanges`, `pullRequest.testPathPatterns` |
 | `pr.sensitive_paths.changed` | Pull requests | notice | `securityReview` | Changed paths match configured sensitive path globs. For renames, both paths are checked. | `pullRequest.sensitivePaths` |
 | `content.secret.possible` | Issues and PRs | error | `securityReview` | Title or body matches a configured secret-like pattern. AI analysis is skipped when this fires. | `security.secretPatterns` |
@@ -25,9 +25,15 @@ AI-assisted findings also include IDs. Model-provided IDs are normalized into st
 
 HTML template comments are excluded from body length, evidence, heading, and issue-reference checks. Security-sensitive content checks still inspect the raw title and body. Headings and issue references inside fenced code are treated as examples. A reproduction or environment heading contributes to its evidence check when it has content below it.
 
-GitHub issue forms write `_No response_` for empty optional fields. Those placeholders count as empty, so an unanswered "Steps to reproduce" field does not count as evidence.
+GitHub issue forms write `_No response_` for empty optional fields. Those placeholders count as empty, so an unanswered "Steps to reproduce" field does not count as evidence. Unfilled Markdown template placeholders, such as a bare `1.` or `-` list item, count as empty too.
 
-Issues labeled with one of `issue.evidenceExemptLabels` (by default `enhancement`, `feature`, `feature request`, `question`, or `documentation`) skip the reproduction and environment checks, because those issues have nothing to reproduce. Issue forms usually apply these labels when the issue is opened.
+The reproduction and environment checks are skipped for issues that have nothing to reproduce:
+
+- Issues with a label from `issue.evidenceExemptLabels` (by default `enhancement`, `feature`, `feature request`, `proposal`, `question`, `documentation`, or `docs`). Matching ignores case and punctuation, and a label only needs to contain the words, so `feature` also matches `feature-request`, `type: feature`, and `kind/feature`. Issue forms usually apply these labels when the issue is opened.
+- Issues that read as feature requests: a title starting with `[Feature]`, `feat:`, `feat(scope):`, `proposal:`, `docs:`, or similar, or a section heading such as "Describe the feature", "Proposed solution", "Motivation", "Use case", or "Acceptance criteria".
+- Issues opened by an author whose GitHub association is in `issue.trustedAuthorAssociations` (by default `OWNER`, `MEMBER`, and `COLLABORATOR`). These issues also skip the body length check. Set the list to `[]` to check maintainers' issues too.
+
+Pull requests opened by an author in `pullRequest.trustedAuthorAssociations` (same default) skip the description length and linked-issue checks. The tests, size, sensitive path, and security checks still run.
 
 Reproduction evidence needs a specific signal: a phrase such as "steps to reproduce", "minimal example", or "expected ... actual", a reproduction heading with content below it, or at least two numbered steps. Environment evidence needs a runtime, browser, operating system, or tool name, an environment heading with content, or a version number such as `v2.4` or `1.2.3`. Generic words such as "repo" or "example" do not count.
 
@@ -35,7 +41,7 @@ Test detection includes conventional test directories and filenames, such as Jav
 
 Duplicate search drops generic triage words such as "bug", "error", or "not working" from the search query and keeps up to six of the most specific title words. When GitHub's search rate limit is hit, the runtime warning says so, and existing `possible-duplicate` labels are kept until a later run completes the search.
 
-Large-change detection uses the pull request's total additions, deletions, and file count from GitHub, so it stays accurate when the file list is truncated. With those totals available, a stale `large-scope` label can be removed even when the file list is incomplete.
+Large-change detection leaves out generated files that match `pullRequest.largeChangeIgnorePatterns`, such as lockfiles, test snapshots, and minified assets, because they add size without review work. When GitHub truncates the file list, the check uses the pull request's total additions, deletions, and file count instead, generated files included, so it still catches very large pull requests. With those totals available, a stale `large-scope` label can be removed even when the file list is incomplete.
 
 Report comments render finding text, AI suggestions, and CODEOWNERS routing hints without live mentions, images, hidden links, or raw HTML.
 

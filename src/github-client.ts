@@ -58,6 +58,7 @@ export async function buildSubject(
       author: issue.user?.login ?? "unknown",
       labels: extractLabelNames(issue.labels),
       htmlUrl: issue.html_url,
+      ...(typeof issue.author_association === "string" ? { authorAssociation: issue.author_association } : {}),
       ...duplicates
     } satisfies IssueSubject;
   }
@@ -81,6 +82,7 @@ export async function buildSubject(
       labels: extractLabelNames(pullRequest.labels),
       htmlUrl: pullRequest.html_url,
       draft: Boolean(pullRequest.draft),
+      ...(typeof pullRequest.author_association === "string" ? { authorAssociation: pullRequest.author_association } : {}),
       baseRef: pullRequest.base?.ref ?? "",
       headRef: pullRequest.head?.ref ?? "",
       ...files,
@@ -506,6 +508,7 @@ function isIssuePayload(payload: Record<string, unknown>): payload is {
     pull_request?: unknown;
     labels: unknown[];
     user?: { login?: string };
+    author_association?: string;
   };
 } {
   return Boolean(payload.issue && typeof payload.issue === "object");
@@ -523,6 +526,7 @@ function isPullRequestPayload(payload: Record<string, unknown>): payload is {
     changed_files?: number;
     labels: unknown[];
     user?: { login?: string };
+    author_association?: string;
     base?: { ref?: string; sha?: string };
     head?: { ref?: string };
   };

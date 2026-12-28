@@ -135,7 +135,8 @@ The effective config report is versioned and redacted. It is intended for rollou
       "requireEnvironment": true,
       "duplicateSearchLimit": 8,
       "duplicateMinSimilarityPercent": 35,
-      "evidenceExemptLabels": ["enhancement", "feature", "feature request", "question", "documentation"],
+      "evidenceExemptLabels": ["enhancement", "feature", "feature request", "proposal", "question", "documentation", "docs"],
+      "trustedAuthorAssociations": ["OWNER", "MEMBER", "COLLABORATOR"],
       "requiredSections": []
     },
     "pullRequest": {
@@ -144,6 +145,8 @@ The effective config report is versioned and redacted. It is intended for rollou
       "requireLinkedIssue": true,
       "requireTestsForCodeChanges": true,
       "largeChangeThreshold": 800,
+      "largeChangeIgnorePatterns": 20,
+      "trustedAuthorAssociations": ["OWNER", "MEMBER", "COLLABORATOR"],
       "requiredSections": [],
       "sensitivePathPatterns": 6,
       "testPathPatterns": 4

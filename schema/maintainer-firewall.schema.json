@@ -52,10 +52,16 @@
           "default": 35
         },
         "evidenceExemptLabels": {
-          "description": "Issue labels, matched case-insensitively, that skip the reproduction and environment checks. Use them for feature requests, questions, and documentation issues.",
+          "description": "Issue labels that skip the reproduction and environment checks. Matching ignores case and punctuation, and a label only needs to contain the words, so `feature` also matches `feature-request` and `type: feature`. Use them for feature requests, questions, and documentation issues.",
           "type": "array",
           "items": { "type": "string" },
-          "default": ["enhancement", "feature", "feature request", "question", "documentation"]
+          "default": ["enhancement", "feature", "feature request", "proposal", "question", "documentation", "docs"]
+        },
+        "trustedAuthorAssociations": {
+          "description": "GitHub author associations whose issues skip the body length, reproduction, and environment checks. Set to an empty list to check maintainers' issues too.",
+          "type": "array",
+          "items": { "type": "string", "enum": ["OWNER", "MEMBER", "COLLABORATOR", "CONTRIBUTOR", "FIRST_TIME_CONTRIBUTOR", "FIRST_TIMER", "MANNEQUIN", "NONE"] },
+          "default": ["OWNER", "MEMBER", "COLLABORATOR"]
         },
         "requiredSections": {
           "description": "Issue-template section headings that must appear in the issue body.",
@@ -97,6 +103,39 @@
           "type": "integer",
           "minimum": 1,
           "default": 800
+        },
+        "largeChangeIgnorePatterns": {
+          "description": "Glob patterns for generated files, such as lockfiles and snapshots, that do not count toward largeChangeThreshold. They still count when GitHub truncates the file list.",
+          "type": "array",
+          "items": { "type": "string" },
+          "default": [
+            "**/package-lock.json",
+            "**/npm-shrinkwrap.json",
+            "**/pnpm-lock.yaml",
+            "**/yarn.lock",
+            "**/bun.lock",
+            "**/bun.lockb",
+            "**/Cargo.lock",
+            "**/go.sum",
+            "**/poetry.lock",
+            "**/uv.lock",
+            "**/Pipfile.lock",
+            "**/composer.lock",
+            "**/Gemfile.lock",
+            "**/Podfile.lock",
+            "**/packages.lock.json",
+            "**/*.lock.yml",
+            "**/__snapshots__/**",
+            "**/*.snap",
+            "**/*.min.js",
+            "**/*.min.css"
+          ]
+        },
+        "trustedAuthorAssociations": {
+          "description": "GitHub author associations whose pull requests skip the description length and linked-issue checks. Other checks, including tests, still run.",
+          "type": "array",
+          "items": { "type": "string", "enum": ["OWNER", "MEMBER", "COLLABORATOR", "CONTRIBUTOR", "FIRST_TIME_CONTRIBUTOR", "FIRST_TIMER", "MANNEQUIN", "NONE"] },
+          "default": ["OWNER", "MEMBER", "COLLABORATOR"]
         },
         "sensitivePaths": {
           "description": "Glob patterns for files that should trigger a maintainer-review finding when changed.",

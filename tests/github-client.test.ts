@@ -167,6 +167,25 @@ describe("buildSubject", () => {
     expect(octokit.rest.search.issuesAndPullRequests).not.toHaveBeenCalled();
   });
 
+  it("passes the author association through for issues and pull requests", async () => {
+    const octokit = {
+      rest: {
+        search: { issuesAndPullRequests: vi.fn() },
+        pulls: { listFiles: vi.fn().mockResolvedValue({ data: [] }) }
+      },
+      paginate: vi.fn().mockResolvedValue([])
+    };
+
+    const issue = await buildSubject(octokit as never, issueContext({ title: "Crash", author_association: "MEMBER" }), 0);
+    expect(issue).toMatchObject({ kind: "issue", authorAssociation: "MEMBER" });
+
+    const withoutAssociation = await buildSubject(octokit as never, issueContext({ title: "Crash" }), 0);
+    expect(withoutAssociation).not.toHaveProperty("authorAssociation");
+
+    const pr = await buildSubject(octokit as never, pullRequestContext({ author_association: "NONE" }), 0);
+    expect(pr).toMatchObject({ kind: "pull_request", authorAssociation: "NONE" });
+  });
+
   it("returns null for unsupported events and issue events that actually reference pull requests", async () => {
     const octokit = {
       rest: {
@@ -688,6 +707,7 @@ function pullRequestContext(overrides: {
   additions?: number;
   deletions?: number;
   base?: { ref: string; sha?: string };
+  author_association?: string;
 } = {}) {
   return {
     eventName: "pull_request_target",
@@ -728,6 +748,7 @@ function issueContext(overrides: Partial<{
   labels: unknown[];
   pull_request: unknown;
   user: { login?: string } | null;
+  author_association: string;
 }> = {}) {
   return {
     eventName: "issues",
@@ -744,7 +765,8 @@ function issueContext(overrides: Partial<{
         html_url: "https://github.com/octo/repo/issues/7",
         labels: overrides.labels ?? [],
         ...(overrides.pull_request === undefined ? {} : { pull_request: overrides.pull_request }),
-        ...(overrides.user === null ? {} : { user: overrides.user ?? { login: "reporter" } })
+        ...(overrides.user === null ? {} : { user: overrides.user ?? { login: "reporter" } }),
+        ...(overrides.author_association === undefined ? {} : { author_association: overrides.author_association })
       }
     }
   } as never;

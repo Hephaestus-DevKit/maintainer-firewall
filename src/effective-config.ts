@@ -35,6 +35,7 @@ export interface EffectiveConfigPayload {
       duplicateSearchLimit: number;
       duplicateMinSimilarityPercent: number;
       evidenceExemptLabels: string[];
+      trustedAuthorAssociations: string[];
       requiredSections: string[];
     };
     pullRequest: {
@@ -43,6 +44,8 @@ export interface EffectiveConfigPayload {
       requireLinkedIssue: boolean;
       requireTestsForCodeChanges: boolean;
       largeChangeThreshold: number;
+      largeChangeIgnorePatterns: number;
+      trustedAuthorAssociations: string[];
       requiredSections: string[];
       sensitivePathPatterns: number;
       testPathPatterns: number;
@@ -117,6 +120,7 @@ export function createEffectiveConfigPayload(
         duplicateSearchLimit: config.issue.duplicateSearchLimit,
         duplicateMinSimilarityPercent: config.issue.duplicateMinSimilarityPercent,
         evidenceExemptLabels: redactStringArray(config.issue.evidenceExemptLabels, secretPatterns),
+        trustedAuthorAssociations: redactStringArray(config.issue.trustedAuthorAssociations, secretPatterns),
         requiredSections: redactStringArray(config.issue.requiredSections, secretPatterns)
       },
       pullRequest: {
@@ -125,6 +129,8 @@ export function createEffectiveConfigPayload(
         requireLinkedIssue: config.pullRequest.requireLinkedIssue,
         requireTestsForCodeChanges: config.pullRequest.requireTestsForCodeChanges,
         largeChangeThreshold: config.pullRequest.largeChangeThreshold,
+        largeChangeIgnorePatterns: config.pullRequest.largeChangeIgnorePatterns.length,
+        trustedAuthorAssociations: redactStringArray(config.pullRequest.trustedAuthorAssociations, secretPatterns),
         requiredSections: redactStringArray(config.pullRequest.requiredSections, secretPatterns),
         sensitivePathPatterns: config.pullRequest.sensitivePaths.length,
         testPathPatterns: config.pullRequest.testPathPatterns.length

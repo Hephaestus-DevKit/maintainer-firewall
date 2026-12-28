@@ -6,3 +6,4 @@ coverage/
 *.tgz
 .idea/
 .vscode/
+.field-eval/
