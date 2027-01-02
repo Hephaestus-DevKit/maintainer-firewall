@@ -44,9 +44,12 @@ export const defaultConfig: FirewallConfig = {
       "enhancement",
       "feature",
       "feature request",
+      "proposal",
       "question",
-      "documentation"
+      "documentation",
+      "docs"
     ],
+    trustedAuthorAssociations: ["OWNER", "MEMBER", "COLLABORATOR"],
     requiredSections: []
   },
   pullRequest: {
@@ -55,6 +58,29 @@ export const defaultConfig: FirewallConfig = {
     requireLinkedIssue: true,
     requireTestsForCodeChanges: true,
     largeChangeThreshold: 800,
+    largeChangeIgnorePatterns: [
+      "**/package-lock.json",
+      "**/npm-shrinkwrap.json",
+      "**/pnpm-lock.yaml",
+      "**/yarn.lock",
+      "**/bun.lock",
+      "**/bun.lockb",
+      "**/Cargo.lock",
+      "**/go.sum",
+      "**/poetry.lock",
+      "**/uv.lock",
+      "**/Pipfile.lock",
+      "**/composer.lock",
+      "**/Gemfile.lock",
+      "**/Podfile.lock",
+      "**/packages.lock.json",
+      "**/*.lock.yml",
+      "**/__snapshots__/**",
+      "**/*.snap",
+      "**/*.min.js",
+      "**/*.min.css"
+    ],
+    trustedAuthorAssociations: ["OWNER", "MEMBER", "COLLABORATOR"],
     sensitivePaths: [
       ".github/workflows/**",
       "package-lock.json",
@@ -330,12 +356,15 @@ function normalizeConfig(config: FirewallConfig): FirewallConfig {
         Math.max(1, config.issue.duplicateMinSimilarityPercent)
       ),
       evidenceExemptLabels: config.issue.evidenceExemptLabels ?? [],
+      trustedAuthorAssociations: config.issue.trustedAuthorAssociations ?? [],
       requiredSections: config.issue.requiredSections ?? []
     },
     pullRequest: {
       ...config.pullRequest,
       minBodyCharacters: Math.max(0, config.pullRequest.minBodyCharacters),
       largeChangeThreshold: Math.max(1, config.pullRequest.largeChangeThreshold),
+      largeChangeIgnorePatterns: config.pullRequest.largeChangeIgnorePatterns ?? [],
+      trustedAuthorAssociations: config.pullRequest.trustedAuthorAssociations ?? [],
       sensitivePaths: config.pullRequest.sensitivePaths ?? [],
       testPathPatterns: config.pullRequest.testPathPatterns ?? [],
       requiredSections: config.pullRequest.requiredSections ?? []

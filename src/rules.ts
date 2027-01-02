@@ -29,6 +29,7 @@ const ENVIRONMENT_PATTERN = new RegExp([
 const ENVIRONMENT_SECTION_PATTERN = /\b(?:environment|env|versions?|system|platform|setup|runtime|os)\b/i;
 const NUMBERED_STEP_PATTERN = /^ {0,3}\d{1,2}[.)][ \t]+\S/;
 const EMPTY_FORM_FIELD_PATTERN = /^\s*_No response_\s*$/i;
+const EMPTY_LIST_ITEM_PATTERN = /^\s*(?:[-*+]|\d{1,2}[.)])\s*$/;
 const LINKED_ISSUE_PATTERN =
   /(?:^|[^\w/#.\-])(?:[\w.-]+\/[\w.-]+)?#\d+\b|(?:^|[^\w/])https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/issues\/\d+(?![\w/])/i;
 const FENCE_PATTERN = /^ {0,3}(`{3,}|~{3,})(.*)$/;
@@ -53,7 +54,7 @@ function analyzeIssue(issue: IssueSubject, config: FirewallConfig): Finding[] {
   const lines = readBody(issue.body);
   const bodyLength = visibleBodyLength(lines);
 
-  if (bodyLength < config.issue.minBodyCharacters) {
+  if (bodyLength < config.issue.minBodyCharacters && !isTrustedAuthor(issue, config)) {
     findings.push({
       id: "issue.body.too_short",
       severity: "warning",
@@ -113,17 +114,58 @@ function analyzeIssue(issue: IssueSubject, config: FirewallConfig): Finding[] {
   return findings;
 }
 
-// Feature requests, questions, and docs issues do not have a reproduction or environment.
+// Feature requests, questions, docs issues, and issues filed by maintainers do not need
+// a reproduction or environment.
 export function isEvidenceExempt(issue: IssueSubject, config: FirewallConfig): boolean {
-  const exempt = new Set(config.issue.evidenceExemptLabels.map((label) => label.toLowerCase()));
-  return issue.labels.some((label) => exempt.has(label.toLowerCase()));
+  return hasExemptLabel(issue.labels, config.issue.evidenceExemptLabels) ||
+    isTrustedAuthor(issue, config) ||
+    looksLikeFeatureRequest(issue);
+}
+
+export function isTrustedAuthor(subject: Subject, config: FirewallConfig): boolean {
+  const association = subject.authorAssociation?.toUpperCase();
+  const trusted = subject.kind === "issue"
+    ? config.issue.trustedAuthorAssociations
+    : config.pullRequest.trustedAuthorAssociations;
+  return Boolean(association) && trusted.some((value) => value.toUpperCase() === association);
+}
+
+// Repositories spell the same label many ways: "feature-request", "type: feature", "kind/enhancement".
+function normalizeLabel(label: string): string {
+  return ` ${label.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim()} `;
+}
+
+function hasExemptLabel(labels: string[], exemptLabels: string[]): boolean {
+  const exempt = exemptLabels.map(normalizeLabel).filter((label) => label.trim());
+  return labels.some((label) => {
+    const normalized = normalizeLabel(label);
+    return exempt.some((value) => normalized.includes(value));
+  });
+}
+
+const FEATURE_TITLE_PATTERN = /^\s*(?:\[\s*(?:feat(?:ure)?(?:\s+request)?|enhancement|proposal|rfc|docs?|question|chore|task)\s*\]|(?:feat(?:ure)?(?:\s+request)?|proposal|rfc|docs?|chore)\s*(?:\([^)]*\))?\s*:)/i;
+const FEATURE_HEADING_PATTERN = /^(?:describe the feature|is your feature request related|feature request|feature description|proposed solution|suggested solution|proposal|motivation|use cases?|acceptance criteria|alternatives considered|describe alternatives)\b/i;
+
+function looksLikeFeatureRequest(issue: IssueSubject): boolean {
+  if (FEATURE_TITLE_PATTERN.test(issue.title)) {
+    return true;
+  }
+  return readBody(issue.body).some((line) => {
+    if (line.kind !== "prose") {
+      return false;
+    }
+    const heading = sectionHeading(line.text);
+    return heading !== undefined && FEATURE_HEADING_PATTERN.test(heading);
+  });
 }
 
 function analyzePullRequest(pr: PullRequestSubject, config: FirewallConfig): Finding[] {
   const findings: Finding[] = analyzeSharedContent(`${pr.title}\n${pr.body}`, "pr", config);
   const lines = readBody(pr.body);
   const bodyLength = visibleBodyLength(lines);
-  const stats = summarizeChanges(pr);
+  const stats = summarizeChanges(pr, config.pullRequest.largeChangeIgnorePatterns);
+  // Maintainers' own pull requests skip the description and linked-issue requests.
+  const trustedAuthor = isTrustedAuthor(pr, config);
 
   if (pr.draft) {
     findings.push({
@@ -136,7 +178,7 @@ function analyzePullRequest(pr: PullRequestSubject, config: FirewallConfig): Fin
     });
   }
 
-  if (bodyLength < config.pullRequest.minBodyCharacters) {
+  if (bodyLength < config.pullRequest.minBodyCharacters && !trustedAuthor) {
     findings.push({
       id: "pr.body.too_short",
       severity: "warning",
@@ -150,7 +192,7 @@ function analyzePullRequest(pr: PullRequestSubject, config: FirewallConfig): Fin
 
   addRequiredSectionFindings(findings, lines, "pr", config.pullRequest.requiredSections);
 
-  if (config.pullRequest.requireLinkedIssue && !(pr.linkedIssueCount && pr.linkedIssueCount > 0) && !hasLinkedIssue(lines)) {
+  if (config.pullRequest.requireLinkedIssue && !trustedAuthor && !(pr.linkedIssueCount && pr.linkedIssueCount > 0) && !hasLinkedIssue(lines)) {
     findings.push({
       id: "pr.linked_issue.missing",
       severity: "notice",
@@ -244,10 +286,20 @@ function analyzeSharedContent(content: string, subjectKind: "issue" | "pr", conf
   return findings;
 }
 
-function summarizeChanges(pr: PullRequestSubject): {
+function summarizeChanges(pr: PullRequestSubject, ignorePatterns: string[]): {
   fileCount: number;
   totalChanges: number;
 } {
+  const listedComplete = pr.changedFilesComplete !== false &&
+    pr.changedFiles.length >= (pr.changeTotals?.fileCount ?? 0);
+  if (listedComplete) {
+    // Lockfiles, snapshots, and other generated files inflate the size without adding review work.
+    const reviewed = pr.changedFiles.filter((file) => !matchesAny(file.filename, ignorePatterns));
+    return {
+      fileCount: reviewed.length,
+      totalChanges: reviewed.reduce((sum, file) => sum + file.additions + file.deletions, 0)
+    };
+  }
   const listed = {
     fileCount: pr.changedFiles.length,
     totalChanges: pr.changedFiles.reduce((sum, file) => sum + file.additions + file.deletions, 0)
@@ -324,6 +376,7 @@ function hasNumberedSteps(lines: BodyLine[]): boolean {
   return lines.filter(({ text, kind }) => kind === "prose" && NUMBERED_STEP_PATTERN.test(text)).length >= 2;
 }
 
+
 function hasIssueEvidence(lines: BodyLine[], pattern: RegExp, sectionPattern: RegExp): boolean {
   let section = "";
   for (const { text, kind } of lines) {
@@ -397,8 +450,9 @@ function readBody(body: string): BodyLine[] {
     if (marker && (marker.startsWith("~") || !fence?.[2]?.includes("`"))) {
       openFence = marker;
       lines.push({ text, kind: "fence" });
-    } else if (EMPTY_FORM_FIELD_PATTERN.test(text)) {
-      // GitHub issue forms write "_No response_" for empty optional fields.
+    } else if (EMPTY_FORM_FIELD_PATTERN.test(text) || EMPTY_LIST_ITEM_PATTERN.test(text)) {
+      // GitHub issue forms write "_No response_" for empty optional fields, and Markdown
+      // templates leave placeholders such as "1." or "-" that the author never filled in.
       lines.push({ text: "", kind: "prose" });
     } else {
       lines.push({ text, kind: /^(?: {4}|\t)/.test(text) ? "code" : "prose" });

@@ -2,10 +2,21 @@
 
 All notable changes to Maintainer Firewall will be documented in this file.
 
-## Unreleased
+## 0.9.0 - Field-tuned triage
+
+### Triage accuracy
+
+Tuned against 975 real issues and 800 pull requests from four public repositories. On issues with a clear maintainer signal, the share of clean issues marked `needs_info` fell from 21% to 11%, and precision rose from 11% to 16%. See [docs/EVALUATION.md](docs/EVALUATION.md#field-evaluation).
+
+- Match `issue.evidenceExemptLabels` regardless of case and punctuation, and when the label contains the words, so `feature-request`, `type: feature`, and `kind/enhancement` are exempt. Add `proposal` and `docs` to the defaults.
+- Skip the reproduction and environment checks for issues whose title or headings mark them as feature requests, such as `[Feature]`, `feat:`, "Describe the feature", or "Proposed solution".
+- Add `issue.trustedAuthorAssociations` and `pullRequest.trustedAuthorAssociations` (default `OWNER`, `MEMBER`, `COLLABORATOR`). Issues from these authors skip the body length, reproduction, and environment checks. Their pull requests skip the description length and linked-issue checks, and still get the tests, size, and security checks.
+- Count unfilled template placeholders such as a bare `1.` or `-` as empty, so blank "Steps to Reproduce" lists no longer count as evidence.
+- Add `pullRequest.largeChangeIgnorePatterns`. Lockfiles, test snapshots, and minified files no longer count toward `largeChangeThreshold` when the full file list is available.
 
 ### Maintenance
 
+- Add `scripts/field-eval/`, which collects public issues and pull requests and replays them through the rules to measure precision and recall against maintainer actions.
 - Add the `Dependabot Rebundle` workflow. It rebuilds `dist/` for Dependabot npm updates and pushes the result to the PR branch, so runtime dependency PRs no longer fail `verify:dist`. The build runs without secrets, and the push job never runs dependency code.
 
 ## 0.8.1 - Pinned self-check and dependency refresh

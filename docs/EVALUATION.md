@@ -77,6 +77,56 @@ OPENAI_API_KEY=... npm run evaluate:ai
 
 This is intentionally excluded from CI and market checks.
 
+## Field Evaluation
+
+Fixtures prove that rules fire on the cases they describe. They cannot measure how often a rule is wrong on real traffic. The field evaluation replays real issues and pull requests from public repositories through the deterministic rules and compares the outcome with what maintainers actually did.
+
+```bash
+node scripts/field-eval/collect.mjs vitejs/vite cli/cli microsoft/vscode prettier/prettier
+npm run build
+node scripts/field-eval/replay.mjs
+```
+
+`collect.mjs` uses your `gh` login (or `GITHUB_TOKEN`) and the GraphQL API. Both scripts write to `.field-eval/`, which is gitignored because it holds third-party text. Do not commit collected data; turn repeated patterns into synthetic fixtures or unit tests instead.
+
+How the replay works:
+
+- **Ground truth.** An issue counts as "needed info" when someone other than the author added a label such as `needs reproduction`, `info-needed`, or `more-info-needed`, or when the first maintainer reply asked for details. It counts as "ready" when there is no such request, it is not a duplicate, and it was closed as completed or labeled by a maintainer. Spam, invalid, and undecided issues are left out of the score.
+- **Subject.** Labels present within two minutes of opening stand in for issue-form labels. The author association comes from GitHub.
+- **Limits.** Duplicate search is approximated with the other collected issues, so duplicate scores are only indicative. Security labels are rare because projects route reports privately. Requests for tests are too rare in maintainer reviews to score `pr.tests.missing`.
+
+### Baseline: December 2026
+
+Data: 975 issues and 800 pull requests opened between July and mid-November 2026 in vitejs/vite, cli/cli, microsoft/vscode, and prettier/prettier. Of the 975 issues, 533 had a clear maintainer signal.
+
+| `needs_info` outcome vs maintainer signal | Precision | Recall | Flagged clean issues |
+| --- | --- | --- | --- |
+| v0.8.1 | 11% | 29% | 21% |
+| After field tuning | 16% | 24% | 11% |
+
+| Volume across all collected items | v0.8.1 | After tuning |
+| --- | --- | --- |
+| Issues not marked ready | 355 of 975 | 278 of 975 |
+| `issue.reproduction.missing` | 302 | 210 |
+| Pull requests not marked ready | 301 of 800 | 280 of 800 |
+| `pr.linked_issue.missing` | 257 | 123 |
+| `pr.body.too_short` | 47 | 24 |
+| `pr.scope.large` | 100 | 85 |
+
+The tuning that produced these numbers:
+
+- Evidence-exempt labels match regardless of punctuation, so `feature-request` and `type: feature` count.
+- Issues whose title or headings mark them as feature requests skip the reproduction and environment checks.
+- Issues and pull requests opened by owners, members, and collaborators skip the requests that only make sense for outside reports. Pull requests still get the tests, size, and security checks.
+- Unfilled template placeholders such as a bare `1.` no longer count as reproduction evidence.
+- Lockfiles, snapshots, and minified files no longer count toward the large-change threshold.
+
+What the numbers say:
+
+- `needs_info` is a prompt for contributors, not a prediction. Most issues where maintainers asked for more were detailed bug reports that lacked one specific thing, such as logs or a repository that reproduces the problem. Text rules cannot see that, so recall stays low.
+- A code-snippet heuristic (input and output blocks count as a reproduction) was tried and dropped: it removed flags that were more often right than the average flag.
+- Rerun the field evaluation before changing rule logic, and report the before and after rows.
+
 ## Market Readiness Thresholds
 
 Before v1:

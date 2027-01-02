@@ -12,8 +12,14 @@ issue:
     - enhancement
     - feature
     - feature request
+    - proposal
     - question
     - documentation
+    - docs
+  trustedAuthorAssociations:
+    - OWNER
+    - MEMBER
+    - COLLABORATOR
   requiredSections: []
 
 pullRequest:

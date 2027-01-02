@@ -82,6 +82,8 @@ export interface IssueSubject {
   htmlUrl: string;
   duplicateCandidates: DuplicateCandidate[];
   duplicateSearchComplete?: boolean;
+  /** GitHub author association, such as OWNER, MEMBER, COLLABORATOR, CONTRIBUTOR, or NONE. */
+  authorAssociation?: string;
 }
 
 export interface PullRequestSubject {
@@ -93,6 +95,8 @@ export interface PullRequestSubject {
   labels: string[];
   htmlUrl: string;
   draft: boolean;
+  /** GitHub author association, such as OWNER, MEMBER, COLLABORATOR, CONTRIBUTOR, or NONE. */
+  authorAssociation?: string;
   baseRef: string;
   headRef: string;
   changedFiles: ChangedFile[];
@@ -118,6 +122,7 @@ export interface FirewallConfig {
     duplicateSearchLimit: number;
     duplicateMinSimilarityPercent: number;
     evidenceExemptLabels: string[];
+    trustedAuthorAssociations: string[];
     requiredSections: string[];
   };
   pullRequest: {
@@ -126,6 +131,8 @@ export interface FirewallConfig {
     requireLinkedIssue: boolean;
     requireTestsForCodeChanges: boolean;
     largeChangeThreshold: number;
+    largeChangeIgnorePatterns: string[];
+    trustedAuthorAssociations: string[];
     sensitivePaths: string[];
     testPathPatterns: string[];
     requiredSections: string[];
